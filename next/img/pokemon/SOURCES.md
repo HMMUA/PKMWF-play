@@ -1,0 +1,21 @@
+# 宝可梦立绘来源
+
+根据用户提供的游戏草案，从同机已有 Godot 项目复制以下资源：
+
+`D:\Godot\PokeCard\auto-card-battle\auto-card-battle\assets\pokemon\official_artwork`
+
+文件：bulbasaur.png、charmander.png、charizard.png、squirtle.png、pikachu.png、cubone.png、wingull.png、lillipup.png、gastly.png。
+
+2026-09-11 同源追加：vulpix.png、lapras.png、mimikyu.png、arboliva.png、glimmora.png、raichu.png、diglett.png、pelipper.png、palafin.png、palafin_hero.png（全能形态）。
+
+2026-09-11 常规招式批次同源追加：ivysaur.png、charmeleon.png、wartortle.png、jigglypuff.png、ralts.png、heracross.png、roggenrola.png、ponyta.png。
+
+2026-09-11 全属性批次追加 36 张立绘：eevee、snorlax、growlithe、magmar、vaporeon、blastoise、chikorita、sceptile、electabuzz、magnemite、swinub、dewgong、machop、lucario、koffing、drapion、trapinch、donphan、pidgeotto、skarmory、abra、espeon、scyther、beedrill、geodude、larvitar、misdreavus、duskull、dragonite、flygon、umbreon、houndour、aron、metagross、clefairy、gardevoir。
+
+本批优先复用本机 `E:\GodotProjects\PokeCard\auto-card-battle\auto-card-battle\assets\pokemon\official_artwork` 的对应图片；缺少的图片取自 [PokeAPI/sprites 官方立绘目录](https://github.com/PokeAPI/sprites/tree/master/sprites/pokemon/other/official-artwork)，下载路径按全国图鉴编号匹配。仅复用图片素材，本项目的战斗和内容实现独立维护。名称、属性、体重、攻击、特攻、速度与可用特性由 [PokéAPI](https://pokeapi.co/docs/v2/) 核对，HP 与配招为本项目调试配置。
+
+2026-09-12 最终进化批次追加 34 张立绘：venusaur、marowak、stoutland、gengar、ninetales、dugtrio、wigglytuff、gallade、gigalith、rapidash、jolteon、flareon、leafeon、glaceon、sylveon、arcanine、magmortar、meganium、electivire、magnezone、mamoswine、machamp、weezing、pidgeot、alakazam、scizor、kleavor、golem、tyranitar、mismagius、dusknoir、houndoom、aggron、clefable。仍优先复用上述 `E:\GodotProjects\PokeCard` 素材目录，缺失项从 PokeAPI/sprites 立绘目录按全国图鉴编号获取。进化终点通过 PokéAPI 物种与进化链接口逐项核对；准备脚本为 `tools/fetch_final_evolutions.ps1`。仅纳入普通形态，不包含地区、超级或超极巨形态。
+
+2026-09-26 属性补齐与完整进化链追加 28 张普通形态立绘：oranguru、granbull、appletun、dracozolt、baxcalibur、dragapult、vikavolt、annihilape、scrafty、weavile、mothim、snubbull、applin、flapple、dipplin、hydrapple、frigibax、arctibax、dreepy、drakloak、grubbin、charjabug、mankey、primeape、scraggy、sneasel、burmy、wormadam。dragapult、vikavolt、scrafty、dreepy、drakloak、grubbin、charjabug、scraggy 复用上述本机素材；其余从 PokeAPI/sprites 的 `sprites/pokemon/other/official-artwork/{全国图鉴编号}.png` 获取。均核对为 475×475 透明 PNG。结草贵妇为草木蓑衣默认形态，未加入地区、超级、超极巨或其他外观形态。
+
+这些资源用于本地宝可梦同人游戏原型。本工程未改动来源项目，也未新增资源授权声明。宝可梦形象及相关权利归其原权利人所有。
