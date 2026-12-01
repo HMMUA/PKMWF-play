@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>PKMWF 性能样机</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #091b26; overflow: hidden; touch-action: none; }
+  canvas { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  #err { position: fixed; left: 8px; right: 8px; bottom: 8px; color: #ffb4a8; font: 14px sans-serif; white-space: pre-wrap; }
+</style>
+<script src="pixi.min.js"></script>
+</head>
+<body>
+<div id="err"></div>
+<script>
+// Performance spike: the same portrait layout and a busier battle than the
+// Godot build, written the way a production PixiJS version would be
+// (sprites from pre-generated textures, pooled objects, cached static UI).
+// URL options: ?n=3 fighters per side on field, ?fx=1 effect multiplier,
+// ?res=1 render scale (or res=dpr), ?load=0 extra simulated logic work (ms).
+'use strict';
+const params = new URLSearchParams(location.search);
+const N = Math.max(1, Math.min(6, parseInt(params.get('n') || '3')));
+const FX = Math.max(0.25, Math.min(4, parseFloat(params.get('fx') || '1')));
+const RES = params.get('res') === 'dpr' ? (window.devicePixelRatio || 1) : Math.max(0.5, Math.min(3, parseFloat(params.get('res') || '1')));
+const LOAD = Math.max(0, parseFloat(params.get('load') || '0'));
+const W = 720, H = 1280;
+const ARENA = { x: 16, y: 132, w: 688, h: 688 };
+const TYPES = { '火': 0xFF4422, '水': 0x3399FF, '草': 0x77CC55, '电': 0xFFCC33, '龙': 0x7766EE, '超能力': 0xFF5599, '飞行': 0x6699FF, '格斗': 0xBB5544 };
+const ROSTER = [
+  { id: 'charizard', name: '喷火龙', types: ['火', '飞行'] },
+  { id: 'blastoise', name: '水箭龟', types: ['水'] },
+  { id: 'dragonite', name: '快龙', types: ['龙', '飞行'] },
+  { id: 'alakazam', name: '胡地', types: ['超能力'] },
+  { id: 'arcanine', name: '风速狗', types: ['火'] },
+  { id: 'electivire', name: '电击魔兽', types: ['电'] },
+];
+const MOVE_TYPES = ['火', '水', '草', '电', '龙', '超能力', '格斗', '飞行'];
+const MOVE_NAMES = ['喷射火焰', '水炮', '飞叶快刀', '十万伏特', '龙之波动', '精神强念', '近身战', '暴风'];
+const errBox = document.getElementById('err');
+window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; document.title = 'ERROR ' + e.message; });
+window.addEventListener('unhandledrejection', (e) => { errBox.textContent += String(e.reason) + '\n'; document.title = 'ERROR ' + e.reason; });
+
+let rngState = 12345;
+function rand() { rngState = (rngState * 1664525 + 1013904223) >>> 0; return rngState / 4294967296; }
+function rr(a, b) { return a + (b - a) * rand(); }
+
+(async () => {
+  const app = new PIXI.Application();
+  await app.init({ width: W, height: H, background: 0x091b26, antialias: true, resolution: RES, autoStart: false, preference: 'webgl', powerPreference: 'high-performance' });
+  document.body.appendChild(app.canvas);
+  function fit() {
+    const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    app.canvas.style.width = (W * scale) + 'px';
+    app.canvas.style.height = (H * scale) + 'px';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  // Count WebGL draw calls per frame.
+  let drawCalls = 0;
+  const gl = app.renderer.gl;
+  if (gl) {
+    for (const fn of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+      const original = gl[fn];
+      if (original) gl[fn] = function () { drawCalls++; return original.apply(this, arguments); };
+    }
+  }
+
+  const portraits = {};
+  await Promise.all(ROSTER.map(async (r) => { portraits[r.id] = await PIXI.Assets.load('img/' + r.id + '.png'); }));
+
+  // ---- Pre-generated textures --------------------------------------------
+  const gen = (g) => app.renderer.generateTexture({ target: g, resolution: 2, antialias: true });
+  const dotTex = gen(new PIXI.Graphics().circle(16, 16, 16).fill(0xffffff));
+  const ringTex = gen(new PIXI.Graphics().circle(34, 34, 30).stroke({ width: 4, color: 0xffffff }));
+  const softTex = gen(new PIXI.Graphics().circle(24, 24, 24).fill({ color: 0xffffff, alpha: 0.25 }).circle(24, 24, 15).fill({ color: 0xffffff, alpha: 0.6 }).circle(24, 24, 8).fill(0xffffff));
+  const white = PIXI.Texture.WHITE;
+  const baseTexCache = {};
+  function baseTexture(types, team) {
+    const key = types.join('/') + team;
+    if (baseTexCache[key]) return baseTexCache[key];
+    const R = 27, c = 36;
+    const g = new PIXI.Graphics();
+    g.circle(c, c, R + 7).fill({ color: TYPES[types[0]], alpha: 0.13 });
+    g.circle(c, c, R + 1).fill(darken(TYPES[types[0]], 0.28));
+    if (types.length > 1) {
+      const pts = [c, c];
+      for (let i = 0; i <= 24; i++) { const a = -Math.PI / 4 + Math.PI * i / 24; pts.push(c + Math.cos(a) * (R + 1), c + Math.sin(a) * (R + 1)); }
+      g.poly(pts).fill(darken(TYPES[types[1]], 0.28));
+    }
+    g.moveTo(c - (R - 2), c).arc(c, c, R - 2, Math.PI, Math.PI * 2).stroke({ width: 1.2, color: 0xffffff, alpha: 0.15 });
+    g.circle(c, c, R + 3).stroke({ width: 2.5, color: team === 0 ? 0xffffff : 0xff6b6b });
+    return (baseTexCache[key] = gen(g));
+  }
+  function darken(color, amount) {
+    const r = (color >> 16) & 255, gg = (color >> 8) & 255, b = color & 255;
+    return (Math.round(r * (1 - amount)) << 16) | (Math.round(gg * (1 - amount)) << 8) | Math.round(b * (1 - amount));
+  }
+
+  // ---- Static arena (built once) ------------------------------------------
+  const world = new PIXI.Container();
+  app.stage.addChild(world);
+  const floor = new PIXI.Graphics();
+  floor.rect(ARENA.x - 8, ARENA.y - 1, ARENA.w + 16, ARENA.h + 9).fill(0x07131e);
+  floor.rect(ARENA.x, ARENA.y, ARENA.w, ARENA.h).fill(0x142e36);
+  for (let i = 1; i < 20; i++) {
+    const o = i * ARENA.w / 20;
+    floor.moveTo(ARENA.x + o, ARENA.y).lineTo(ARENA.x + o, ARENA.y + ARENA.h);
+    floor.moveTo(ARENA.x, ARENA.y + o).lineTo(ARENA.x + ARENA.w, ARENA.y + o);
+  }
+  floor.stroke({ width: 1, color: 0x1b383f });
+  const cx = ARENA.x + ARENA.w / 2, cy = ARENA.y + ARENA.h / 2;
+  floor.circle(cx, cy, 115).stroke({ width: 2, color: 0x2b484f }).circle(cx, cy, 121).stroke({ width: 1, color: 0x203e46 }).circle(cx, cy, 25).stroke({ width: 2, color: 0x2b484f }).circle(cx, cy, 9).fill(0x203e46);
+  floor.rect(ARENA.x, ARENA.y, ARENA.w, ARENA.h).stroke({ width: 2, color: 0x42606a });
+  world.addChild(floor);
+  const walls = [{ x: 200, y: 300, w: 112, h: 26, a: 0.3 }, { x: 520, y: 640, w: 112, h: 26, a: -0.2 }];
+  const chasms = [{ x: 230, y: 520, w: 45, h: 160, a: 0.0 }, { x: 500, y: 330, w: 45, h: 160, a: 0.4 }];
+  for (const c of chasms) {
+    const g = new PIXI.Graphics().rect(-c.w / 2 - 3, -c.h / 2 - 3, c.w + 6, c.h + 6).fill(0x263a3f).rect(-c.w / 2, -c.h / 2, c.w, c.h).fill(0x050e18);
+    g.position.set(c.x, c.y); g.rotation = c.a; world.addChild(g);
+  }
+  for (const w of walls) {
+    const g = new PIXI.Graphics().roundRect(-w.w / 2, -w.h / 2 + 6, w.w, w.h, 3).fill({ color: 0, alpha: 0.35 }).roundRect(-w.w / 2, -w.h / 2, w.w, w.h, 3).fill(0x50636a).stroke({ width: 1, color: 0x9eb0b2 }).rect(-w.w / 2 + 2, -w.h / 2 + 3, w.w - 4, 6).fill(0x6c8288);
+    g.position.set(w.x, w.y); g.rotation = w.a; world.addChild(g);
+  }
+  const layerFx = new PIXI.Container(), layerFighters = new PIXI.Container(), layerShots = new PIXI.Container(), layerTop = new PIXI.Container();
+  world.addChild(layerFx, layerFighters, layerShots, layerTop);
+
+  // ---- Pools ------------------------------------------------------------
+  function pool(layer, make) {
+    const free = [], live = [];
+    return {
+      live,
+      get() { const o = free.pop() || make(); o.sprite.visible = true; if (!o.sprite.parent) layer.addChild(o.sprite); live.push(o); return o; },
+      sweep(keep) { let j = 0; for (let i = 0; i < live.length; i++) { const o = live[i]; if (keep(o)) live[j++] = o; else { o.sprite.visible = false; free.push(o); } } live.length = j; },
+    };
+  }
+  const particles = pool(layerFx, () => { const s = new PIXI.Sprite(dotTex); s.anchor.set(0.5); return { sprite: s }; });
+  const rings = pool(layerFx, () => { const s = new PIXI.Sprite(ringTex); s.anchor.set(0.5); return { sprite: s }; });
+  const trails = pool(layerShots, () => { const s = new PIXI.Sprite(dotTex); s.anchor.set(0.5); return { sprite: s }; });
+  const shots = pool(layerShots, () => { const s = new PIXI.Sprite(softTex); s.anchor.set(0.5); return { sprite: s, hist: [] }; });
+  const numbers = pool(layerTop, () => { const t = new PIXI.BitmapText({ text: '0', style: { fontFamily: 'Arial', fontSize: 30, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x10141a, width: 5 } } }); t.anchor.set(0.5); return { sprite: t }; });
+
+  // ---- Fighters ---------------------------------------------------------
+  const fighters = [];
+  function makeFighter(team, index) {
+    const def = ROSTER[(index + team * 3) % ROSTER.length];
+    const c = new PIXI.Container();
+    const base = new PIXI.Sprite(baseTexture(def.types, team)); base.anchor.set(0.5);
+    const face = new PIXI.Sprite(portraits[def.id]); face.anchor.set(0.5, 0.58); face.width = face.height = 54;
+    const flash = new PIXI.Sprite(dotTex); flash.anchor.set(0.5); flash.width = flash.height = 58; flash.alpha = 0;
+    const hpBack = new PIXI.Sprite(white); hpBack.tint = 0x2a424f; hpBack.width = 56; hpBack.height = 5; hpBack.position.set(-28, -46);
+    const hpFill = new PIXI.Sprite(white); hpFill.tint = team === 0 ? 0xffffff : 0xff6b6b; hpFill.height = 5; hpFill.position.set(-28, -46);
+    c.addChild(base, face, flash, hpBack, hpFill);
+    layerFighters.addChild(c);
+    const f = { team, def, c, face, flash, hpFill, x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, hp: 1000, max: 1000, trail: 1000, bob: rand() * 6,
+      moves: [0, 1, 2, 3].map((s) => ({ type: MOVE_TYPES[(index * 4 + s + team) % MOVE_TYPES.length], name: MOVE_NAMES[(index * 4 + s + team) % MOVE_NAMES.length], cd: rr(0.6, 3), left: rr(0, 2), pattern: s })) };
+    spawn(f);
+    fighters.push(f);
+    return f;
+  }
+  function spawn(f) {
+    f.x = rr(ARENA.x + 60, ARENA.x + ARENA.w - 60);
+    f.y = f.team === 0 ? rr(cy + 60, ARENA.y + ARENA.h - 50) : rr(ARENA.y + 50, cy - 60);
+    f.tx = f.x; f.ty = f.y; f.hp = f.trail = f.max;
+  }
+  for (let t = 0; t < 2; t++) for (let i = 0; i < N; i++) makeFighter(t, i);
+
+  // ---- HUD (static plates cached, live parts are sprites/bitmap text) ----
+  const hud = new PIXI.Container();
+  app.stage.addChild(hud);
+  const plates = new PIXI.Graphics();
+  plates.rect(0, 0, W, 128).fill(0x091b26).rect(0, 826, W, 454).fill(0x091b26);
+  hud.addChild(plates);
+  const label = (text, size, color, x, y, anchorX = 0) => { const t = new PIXI.Text({ text, style: { fontFamily: 'sans-serif', fontSize: size, fill: color } }); t.anchor.set(anchorX, 0.75); t.position.set(x, y); hud.addChild(t); return t; };
+  const bitmap = (size, color, x, y, anchorX = 0) => { const t = new PIXI.BitmapText({ text: '', style: { fontFamily: 'Arial', fontSize: size, fill: color } }); t.anchor.set(anchorX, 0.75); t.position.set(x, y); hud.addChild(t); return t; };
+  const bar = (x, y, w, h, back, fill) => { const b = new PIXI.Sprite(white); b.tint = back; b.position.set(x, y); b.width = w; b.height = h; const f = new PIXI.Sprite(white); f.tint = fill; f.position.set(x, y); f.width = w; f.height = h; hud.addChild(b, f); return { f, w }; };
+  label('第 07 层', 22, 0xe8fff4, 16, 30);
+  const clock = bitmap(16, 0x8aa5ad, 16, 53);
+  const enemyBars = [];
+  const enemies = fighters.filter((f) => f.team === 1).slice(0, 3);
+  enemies.forEach((f, i) => {
+    const w = (688 - 16) / 3, x = 16 + i * (w + 8);
+    plates.roundRect(x, 68, w, 50, 8).fill(0x152731).stroke({ width: 1, color: 0x9b6767 });
+    const p = new PIXI.Sprite(portraits[f.def.id]); p.position.set(x + 6, 73); p.width = p.height = 38; hud.addChild(p);
+    label(f.def.name, 19, 0xe8fff4, x + 50, 90);
+    enemyBars.push({ f, bar: bar(x + 50, 99, w - 62, 8, 0x2a424f, 0xff6b6b) });
+  });
+  const energy = bar(16, 832, 688, 18, 0x172d38, 0x4fb3c8);
+  const energyText = bitmap(14, 0xffffff, 26, 846);
+  const cell = (slot) => ({ x: 16 + (slot % 2) * 350, y: 864 + Math.floor(slot / 2) * 200, w: 338, h: 188 });
+  { // item cell
+    const r = cell(0);
+    plates.roundRect(r.x, r.y, r.w, r.h, 9).fill(0x20343a).stroke({ width: 1, color: 0x394c55 });
+    label('投掷道具', 18, 0x8aa5ad, r.x + 14, r.y + 28); label('好伤药', 24, 0xe8fff4, r.x + 90, r.y + 66); label('拖到战场使用', 20, 0xe8fff4, r.x + 14, r.y + 137);
+  }
+  const cards = [];
+  const team0 = fighters.filter((f) => f.team === 0).slice(0, 3);
+  team0.forEach((f, i) => {
+    const r = cell(i + 1);
+    plates.roundRect(r.x, r.y, r.w, r.h, 9).fill(0x1a323c).stroke({ width: 1, color: 0xffffff });
+    const p = new PIXI.Sprite(portraits[f.def.id]); p.position.set(r.x + 12, r.y + 10); p.width = p.height = 66; hud.addChild(p);
+    label(f.def.name, 23, 0xe8fff4, r.x + 86, r.y + 28);
+    const hpText = bitmap(15, 0x8aa5ad, r.x + 326, r.y + 52, 1);
+    const hp = bar(r.x + 86, r.y + 64, 240, 7, 0x2a424f, 0xffffff);
+    const slots = f.moves.map((m, s) => {
+      const x = r.x + 12 + (s % 2) * 160, y = r.y + 84 + Math.floor(s / 2) * 50, color = TYPES[m.type];
+      plates.roundRect(x, y, 154, 46, 6).fill(darken(color, 0.72)).stroke({ width: 1, color: 0x344750 });
+      const fill = new PIXI.Sprite(white); fill.tint = darken(color, 0.5); fill.position.set(x + 1, y + 1); fill.height = 44; hud.addChild(fill);
+      label(m.name, 20, 0xe8fff4, x + 8, y + 21);
+      const cd = bitmap(14, 0xe8fff4, x + 146, y + 39, 1);
+      return { m, fill, cd };
+    });
+    cards.push({ f, hpText, hp, slots });
+  });
+  // `plates` is the HUD's first child, so every live sprite and label draws above it.
+
+  // ---- Simulation -------------------------------------------------------
+  let elapsed = 0, energyValue = 40;
+  function enemyOf(f) {
+    let best = null, d = Infinity;
+    for (const o of fighters) if (o.team !== f.team) { const dd = (o.x - f.x) ** 2 + (o.y - f.y) ** 2; if (dd < d) { d = dd; best = o; } }
+    return best;
+  }
+  function fire(f, m) {
+    const target = enemyOf(f);
+    if (!target) return;
+    const base = Math.atan2(target.y - f.y, target.x - f.x);
+    const color = TYPES[m.type];
+    const count = m.pattern === 1 ? Math.round(5 * FX) : m.pattern === 2 ? Math.round(3 * FX) : 1;
+    if (m.pattern === 3) { // area burst at target
+      burst(target.x, target.y, color, Math.round(18 * FX), 1.4);
+      hit(target, color, 60 + rand() * 40);
+      return;
+    }
+    for (let i = 0; i < count; i++) {
+      const a = base + (count > 1 ? (i / (count - 1) - 0.5) * 0.7 : 0) + rr(-0.04, 0.04);
+      const speed = m.pattern === 2 ? 520 : 380;
+      const s = shots.get();
+      s.x = f.x; s.y = f.y; s.vx = Math.cos(a) * speed; s.vy = Math.sin(a) * speed; s.life = 1.6; s.team = f.team; s.color = color; s.bounces = 1;
+      s.sprite.tint = color; s.sprite.scale.set(m.pattern === 0 ? 0.75 : 0.5); s.hist.length = 0;
+    }
+  }
+  function burst(x, y, color, count, power = 1) {
+    for (let i = 0; i < count; i++) {
+      const p = particles.get(); const a = rand() * Math.PI * 2, v = rr(60, 260) * power;
+      p.x = x; p.y = y; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; p.life = p.max = rr(0.25, 0.6); p.sprite.tint = color; p.size = rr(0.12, 0.3);
+    }
+    const r = rings.get(); r.x = x; r.y = y; r.age = 0; r.life = 0.32; r.sprite.tint = color; r.power = power;
+  }
+  function hit(target, color, damage) {
+    target.hp -= damage; target.flashT = 0.15;
+    const n = numbers.get(); n.sprite.text = String(Math.round(damage)) + (rand() < 0.3 ? '!' : ''); n.sprite.tint = color; n.x = target.x + rr(-12, 12); n.y = target.y - 40; n.age = 0; n.life = 0.9;
+    if (target.hp <= 0) spawn(target);
+  }
+  function wallHit(x, y) {
+    for (const w of walls) {
+      const dx = x - w.x, dy = y - w.y, c = Math.cos(-w.a), s = Math.sin(-w.a);
+      const lx = dx * c - dy * s, ly = dx * s + dy * c;
+      if (Math.abs(lx) < w.w / 2 && Math.abs(ly) < w.h / 2) return w;
+    }
+    return null;
+  }
+  function step(dt) {
+    elapsed += dt;
+    energyValue = (energyValue + dt * 3.5) % 100;
+    for (const f of fighters) {
+      // wander + separation
+      if ((f.tx - f.x) ** 2 + (f.ty - f.y) ** 2 < 100) {
+        f.tx = rr(ARENA.x + 40, ARENA.x + ARENA.w - 40);
+        f.ty = f.team === 0 ? rr(cy, ARENA.y + ARENA.h - 40) : rr(ARENA.y + 40, cy);
+      }
+      let ax = (f.tx - f.x) * 2, ay = (f.ty - f.y) * 2;
+      for (const o of fighters) {
+        if (o === f) continue;
+        const dx = f.x - o.x, dy = f.y - o.y, d2 = dx * dx + dy * dy;
+        if (d2 < 4900 && d2 > 0.01) { const d = Math.sqrt(d2); ax += dx / d * (70 - d) * 12; ay += dy / d * (70 - d) * 12; }
+      }
+      f.vx = (f.vx + ax * dt) * 0.9; f.vy = (f.vy + ay * dt) * 0.9;
+      const sp = Math.hypot(f.vx, f.vy); if (sp > 160) { f.vx *= 160 / sp; f.vy *= 160 / sp; }
+      f.x = Math.min(ARENA.x + ARENA.w - 30, Math.max(ARENA.x + 30, f.x + f.vx * dt));
+      f.y = Math.min(ARENA.y + ARENA.h - 30, Math.max(ARENA.y + 30, f.y + f.vy * dt));
+      f.bob += dt;
+      if (f.trail > f.hp) f.trail = Math.max(f.hp, f.trail - f.max * 1.2 * dt);
+      f.flashT = Math.max(0, (f.flashT || 0) - dt);
+      for (const m of f.moves) { m.left -= dt; if (m.left <= 0) { m.left += m.cd; fire(f, m); } }
+    }
+    for (const s of shots.live) {
+      s.hist.push(s.x, s.y); if (s.hist.length > 12) s.hist.splice(0, 2);
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+      if (s.x < ARENA.x || s.x > ARENA.x + ARENA.w) { s.vx = -s.vx; s.x = Math.min(ARENA.x + ARENA.w, Math.max(ARENA.x, s.x)); if (--s.bounces < 0) s.life = 0; }
+      if (s.y < ARENA.y || s.y > ARENA.y + ARENA.h) { s.vy = -s.vy; s.y = Math.min(ARENA.y + ARENA.h, Math.max(ARENA.y, s.y)); if (--s.bounces < 0) s.life = 0; }
+      if (wallHit(s.x, s.y)) { burst(s.x, s.y, 0xb1bfc0, Math.round(5 * FX), 0.6); s.life = 0; continue; }
+      for (const f of fighters) {
+        if (f.team === s.team) continue;
+        if ((f.x - s.x) ** 2 + (f.y - s.y) ** 2 < 900) { hit(f, s.color, rr(18, 60)); burst(s.x, s.y, s.color, Math.round(8 * FX)); s.life = 0; break; }
+      }
+    }
+    shots.sweep((s) => s.life > 0);
+    for (const p of particles.live) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; }
+    particles.sweep((p) => p.life > 0);
+    for (const r of rings.live) r.age += dt;
+    rings.sweep((r) => r.age < r.life);
+    for (const n of numbers.live) { n.age += dt; n.y -= 40 * dt; }
+    numbers.sweep((n) => n.age < n.life);
+    if (LOAD > 0) { const end = performance.now() + LOAD; let x = 0; while (performance.now() < end) x += Math.sqrt(x + 1); }
+  }
+
+  // ---- Presentation (once per rendered frame) ---------------------------
+  function present() {
+    for (const f of fighters) {
+      f.c.position.set(f.x, f.y);
+      f.face.y = Math.sin(f.bob * 5) * 2;
+      f.flash.alpha = f.flashT > 0 ? f.flashT / 0.15 * 0.6 : 0;
+      f.hpFill.width = 56 * Math.max(0, f.hp / f.max);
+    }
+    for (const t of trails.live) t.sprite.visible = false;
+    trails.sweep(() => false);
+    for (const s of shots.live) {
+      s.sprite.position.set(s.x, s.y);
+      for (let i = 0; i < s.hist.length; i += 2) {
+        const t = trails.get(); const k = (i / 2 + 1) / (s.hist.length / 2 + 1);
+        t.sprite.position.set(s.hist[i], s.hist[i + 1]); t.sprite.tint = s.color; t.sprite.alpha = 0.5 * k; t.sprite.scale.set(0.35 * k + 0.1);
+      }
+    }
+    for (const p of particles.live) { p.sprite.position.set(p.x, p.y); p.sprite.alpha = p.life / p.max; p.sprite.scale.set(p.size * (0.5 + p.life / p.max)); }
+    for (const r of rings.live) { const k = r.age / r.life; r.sprite.position.set(r.x, r.y); r.sprite.scale.set((0.3 + k * 0.9) * r.power); r.sprite.alpha = 1 - k; }
+    for (const n of numbers.live) { const k = n.age / n.life; n.sprite.position.set(n.x, n.y); n.sprite.alpha = 1 - k * k; n.sprite.scale.set(k < 0.12 ? 0.6 + k / 0.12 * 0.6 : 1.2 - Math.min(0.2, k)); }
+    // HUD live parts
+    clock.text = '生命 3 · ' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(Math.floor(elapsed % 60)).padStart(2, '0');
+    energy.f.width = energy.w * energyValue / 100;
+    energyText.text = '资源 ' + Math.floor(energyValue) + ' / 100';
+    for (const e of enemyBars) e.bar.f.width = e.bar.w * Math.max(0, e.f.hp / e.f.max);
+    for (const c of cards) {
+      c.hpText.text = Math.ceil(c.f.hp) + '/' + c.f.max;
+      c.hp.f.width = c.hp.w * Math.max(0, c.f.hp / c.f.max);
+      for (const s of c.slots) {
+        const ratio = Math.min(1, Math.max(0, 1 - s.m.left / s.m.cd));
+        s.fill.width = 152 * ratio;
+        s.cd.text = s.m.left > 0.05 ? s.m.left.toFixed(1) + 's' : '就绪';
+      }
+    }
+  }
+
+  // ---- Overlay & main loop ---------------------------------------------
+  const overlay = new PIXI.Text({ text: '', style: { fontFamily: 'sans-serif', fontSize: 17, fill: 0xe8fff4, stroke: { color: 0x000000, width: 4 }, lineHeight: 22 } });
+  overlay.position.set(24, 140);
+  app.stage.addChild(overlay);
+  const STEP = 1 / 60;
+  let acc = 0, last = performance.now(), frames = 0, totalFrames = 0;
+  let sumFrame = 0, worst = 0, sumLogic = 0, sumRender = 0, sumCalls = 0, maxSteps = 0, windowStart = last;
+  function frame(now) {
+    const frameMs = now - last; last = now;
+    const t0 = performance.now();
+    acc += Math.min(frameMs / 1000, 0.25);
+    let steps = 0;
+    while (acc >= STEP && steps < 2) { step(STEP); acc -= STEP; steps++; }
+    if (steps === 2) acc = Math.min(acc, STEP);
+    present();
+    const t1 = performance.now();
+    drawCalls = 0;
+    app.renderer.render(app.stage);
+    const t2 = performance.now();
+    frames++; totalFrames++;
+    sumFrame += frameMs; worst = Math.max(worst, frameMs); sumLogic += t1 - t0; sumRender += t2 - t1; sumCalls += drawCalls; maxSteps = Math.max(maxSteps, steps);
+    if (now - windowStart >= 500) {
+      const avg = sumFrame / frames;
+      overlay.text = 'PixiJS 样机  FPS ' + (frames * 1000 / (now - windowStart)).toFixed(0) + '  平均 ' + avg.toFixed(1) + ' ms  最慢 ' + worst.toFixed(1) + ' ms\n'
+        + '逻辑 ' + (sumLogic / frames).toFixed(1) + '  渲染 ' + (sumRender / frames).toFixed(1) + '  等待 ' + Math.max(0, avg - (sumLogic + sumRender) / frames).toFixed(1) + ' ms  单帧最多 ' + maxSteps + ' 步\n'
+        + '绘制调用 ' + Math.round(sumCalls / frames) + ' 次  投射物 ' + shots.live.length + '  粒子 ' + particles.live.length + '  拖尾 ' + trails.live.length + '\n'
+        + 'n=' + N + ' fx=' + FX + ' res=' + RES.toFixed(2) + ' load=' + LOAD;
+      frames = 0; sumFrame = 0; worst = 0; sumLogic = 0; sumRender = 0; sumCalls = 0; maxSteps = 0; windowStart = now;
+    }
+    if (totalFrames === 180) document.title = 'OK ' + overlay.text.split('\n')[0];
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame((now) => { last = now; windowStart = now; frame(now); });
+})();
+</script>
+</body>
+</html>
