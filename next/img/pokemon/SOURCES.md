@@ -18,4 +18,6 @@
 
 2026-09-26 属性补齐与完整进化链追加 28 张普通形态立绘：oranguru、granbull、appletun、dracozolt、baxcalibur、dragapult、vikavolt、annihilape、scrafty、weavile、mothim、snubbull、applin、flapple、dipplin、hydrapple、frigibax、arctibax、dreepy、drakloak、grubbin、charjabug、mankey、primeape、scraggy、sneasel、burmy、wormadam。dragapult、vikavolt、scrafty、dreepy、drakloak、grubbin、charjabug、scraggy 复用上述本机素材；其余从 PokeAPI/sprites 的 `sprites/pokemon/other/official-artwork/{全国图鉴编号}.png` 获取。均核对为 475×475 透明 PNG。结草贵妇为草木蓑衣默认形态，未加入地区、超级、超极巨或其他外观形态。
 
+2026-12-02 一般系进化链补齐追加 2 张普通形态立绘：herdier（#507 哈约克）、igglybuff（#174 宝宝丁），从 PokeAPI/sprites 的 `sprites/pokemon/other/official-artwork/{全国图鉴编号}.png` 获取。
+
 这些资源用于本地宝可梦同人游戏原型。本工程未改动来源项目，也未新增资源授权声明。宝可梦形象及相关权利归其原权利人所有。
