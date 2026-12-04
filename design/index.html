@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PKMWF 设计表</title>
+<style>
+/* VOICE: 安静、密集的工作台，像游戏自己的后台
+   IDEA: 战斗面板里的招式卡，排成一本可以批注的图鉴
+   PICTURE: 表格本身：属性色条、头像、金色的待改批注
+   COLOUR and TYPE: 游戏深蓝 #091b26 底、金色=你的批注、青色=我在做；系统中文字体，数字等宽
+   LAYOUT: 顶栏（我的状态）→ 标签 → 筛选 → 全宽表格 */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef3f5,#091b26);--panel:light-dark(#ffffff,#102430);--on:light-dark(#e3edf1,#1a323c);
+--line:light-dark(#d3dfe4,#2c4350);--ink:light-dark(#0d2230,#e8fff4);--mute:light-dark(#587380,#8aa5ad);--dim:light-dark(#9db1b9,#4d6670);
+--gold:light-dark(#a8760a,#ffd66b);--goldbg:light-dark(#fff6dc,#2b2a1c);--blue:light-dark(#1a8bb0,#58c4dd);--green:light-dark(#20895a,#5ad19a);--red:light-dark(#c8403f,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px max(2vw,12px) 0;border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+h1{font-size:20px;margin:0;letter-spacing:.02em}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);font-size:14px;max-width:100%}
+.pill b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--dim)}
+.idle .dot{background:var(--green)}.busy .dot{background:var(--blue);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25;transform:scale(1.5)}}
+@media(prefers-reduced-motion:reduce){.busy .dot{animation:none}}
+.counts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.counts span{font-size:13px;color:var(--mute)}
+.tabs{display:flex;gap:2px;margin-top:10px;overflow-x:auto}
+.tabs a{padding:9px 16px;color:var(--mute);text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap;font-weight:600}
+.tabs a.on{color:var(--ink);border-color:var(--gold)}
+.tabs a sup{color:var(--gold);font-size:11px;margin-left:3px}
+main{padding:12px max(2vw,12px) 60px}
+.tool{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center}
+.tool input,.tool select{height:40px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:0 10px;font-size:16px}
+.tool input{flex:1 1 200px;max-width:320px}
+.tool .n{color:var(--mute);font-size:13px}
+.btn{height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.btn.pri{background:var(--gold);color:light-dark(#fff,#1b1400);border-color:transparent}
+.scroll{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:1180px;font-size:14px}
+th{position:sticky;top:0;background:var(--on);text-align:left;font-weight:600;color:var(--mute);font-size:13px;padding:8px;white-space:nowrap;cursor:pointer;user-select:none}
+th.s::after{content:" ▾"}th.s.up::after{content:" ▴"}
+td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.has td{background:var(--goldbg)}
+.nm{position:sticky;left:0;background:var(--panel);z-index:1;min-width:132px;border-left:4px solid var(--tc,transparent)}
+tr.has .nm{background:var(--goldbg)}
+.nm button{background:none;border:0;padding:0;text-align:left;font-weight:600;display:flex;align-items:center;gap:8px}
+.nm img{width:36px;height:36px;margin:-4px 0;image-rendering:auto}
+.nm small{display:block;font-weight:400;color:var(--dim);font-size:12px}
+.nm input{width:100%;height:32px;border:1px solid var(--gold);border-radius:6px;background:var(--bg);padding:0 6px}
+.ty{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ty i{width:10px;height:10px;border-radius:3px;background:var(--tc)}
+.ty i.ring{background:none;border:2px solid var(--tc);border-radius:50%}
+.tag{font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;color:var(--mute)}
+.r-common{color:var(--mute)}.r-rare{color:var(--blue)}.r-epic{color:#b07cff}.r-legendary{color:var(--gold)}
+.fx{min-width:220px;max-width:320px;color:var(--mute)}
+.dir{min-width:230px;max-width:340px;cursor:text}
+.dir .ph{color:var(--dim)}
+.dir textarea{border-color:var(--gold)}.card textarea:focus,.card input.t:focus{border-color:var(--gold);outline:none}
+.dir textarea,.card textarea{width:100%;min-height:68px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:6px;font-size:16px;resize:vertical}
+.note{min-width:200px;max-width:320px;color:var(--blue);font-size:13px}
+select.st{height:32px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:14px;padding:0 4px}
+.st-讨论中{color:var(--mute)}.st-待做{color:var(--gold)}.st-进行中{color:var(--blue)}.st-已完成{color:var(--green)}.st-已上线{color:var(--green);opacity:.7}.st-搁置{color:var(--dim)}
+tr.det td{background:var(--on);padding:10px 14px 12px}
+.det dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;max-width:900px}
+.det dt{color:var(--mute)}.det dd{margin:0}
+.del{background:none;border:0;color:var(--dim);font-size:18px;padding:0 4px}
+.cards{display:grid;gap:12px;max-width:980px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px}
+.card.has{border-color:var(--gold)}
+.card .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card input.t{flex:1 1 240px;height:40px;font-size:17px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px}
+.card .k{color:var(--mute);font-size:13px}
+.card .note{max-width:none}
+.meta{color:var(--dim);font-size:12px}
+.compose{display:flex;gap:8px;align-items:flex-end;max-width:980px;margin-bottom:14px}
+.compose textarea{flex:1;min-height:56px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px;font-size:16px;resize:vertical}
+.empty{color:var(--mute);padding:30px 0;text-align:center}
+.banner{background:var(--goldbg);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:14px}
+.lock{background:none;border:0;color:var(--dim);font-size:13px;padding:6px}
+.gate{max-width:420px;margin:8vh auto;display:grid;gap:12px;background:var(--panel);padding:24px;border:1px solid var(--line);border-radius:12px}
+.gate h2{margin:0;font-size:20px}.gate label{display:grid;gap:4px;color:var(--mute);font-size:14px}
+.gate input,.gate textarea{height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
+.gate textarea{height:auto;padding:8px;font-size:13px;word-break:break-all}.err{color:var(--red);margin:0;min-height:1em}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+@media(max-width:600px){h1{font-size:17px}.counts{margin-left:0}.tool input{max-width:none}.compose{flex-direction:column;align-items:stretch}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>PKMWF 设计表</h1>
+    <span class="pill" id="claude"><span class="dot"></span><b>连接中…</b></span>
+    <div class="counts" id="counts"></div>
+    <button class="lock" id="lockbtn" title="锁定" aria-label="锁定">锁定</button>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a href="#moves" data-t="moves">招式</a>
+    <a href="#pokemon" data-t="pokemon">宝可梦</a>
+    <a href="#global" data-t="global">整体修改</a>
+    <a href="#msgs" data-t="msgs">留言</a>
+  </nav>
+</header>
+<main>
+  <div id="banner"></div>
+  <div id="view"><p class="empty">载入数据…</p></div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="config.js"></script>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const STATUS = ['讨论中', '待做', '进行中', '已完成', '已上线', '搁置'];
+const KIND = { projectile: '弹道', melee: '近战', special: '特殊', dash: '冲锋', status: '自身', lob: '抛投', beam: '光束', field: '场地', passive: '被动', wave: '波动', barrage: '连射', boost: '强化', retreat: '后撤', weather: '天气', wall: '墙', leap: '跳跃', aura: '光环', recover: '回复', focus: '蓄力', ability: '特性' };
+const CAT = { physical: '物理', special: '特殊', status: '变化' };
+const RAR = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说', evo: '进化' };
+const GROW = { damage: '伤害', cooldown: '冷却', healing: '回复', size: '范围', duration: '持续', speed: '弹速', count: '数量' };
+const TABS = ['moves', 'pokemon', 'global', 'msgs'];
+
+let base = null;
+let rows = new Map(), globals = [], msgs = [], meta = null;
+let tab = 'moves', fq = '', ft = '', fk = '', fs = '', sortK = '', sortD = 1;
+const opened = new Set();
+let deferred = false;
+try { const s = JSON.parse(localStorage.getItem('pkmwf-sheet') || '{}'); ft = s.ft || ''; fk = s.fk || ''; fs = s.fs || ''; } catch {}
+const remember = () => { try { localStorage.setItem('pkmwf-sheet', JSON.stringify({ ft, fk, fs })); } catch {} };
+
+const toastEl = $('#toast'); let toastT = 0;
+function toast(t) { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2200); }
+function ago(ms) {
+  if (!ms) return '';
+  const s = (Date.now() - ms) / 1000;
+  if (s < 50) return '刚刚';
+  if (s < 3600) return Math.round(s / 60) + ' 分钟前';
+  if (s < 86400) return Math.round(s / 3600) + ' 小时前';
+  const d = new Date(ms); return `${d.getMonth() + 1}-${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+const typeChip = (t) => t ? `<span class="ty" style="--tc:${esc(base.types[t] || '#888')}"><i class="${t === '无' ? 'ring' : ''}"></i>${esc(t)}</span>` : '';
+const growText = (g) => g ? g.split('+').map((x) => GROW[x] || x).join('+') : '';
+const moveName = (id) => base.moves.find((m) => m.id === id)?.name || id;
+
+/* ---------- GitHub store: user.json (this page writes), claude.json (Claude writes) ---------- */
+const CFG = window.SHEET_CONFIG || {};
+const TOKEN_KEY = 'pkmwf-sheet-token';
+let token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch {}
+let user = { rows: {}, globals: {}, msgs: {} }, cl = { rows: {}, globals: {}, msgs: {}, meta: null };
+let pending = 0, lastOk = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const b64d = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+const b64e = (s) => { const b = new TextEncoder().encode(s); let r = ''; for (let i = 0; i < b.length; i += 0x8000) r += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(r); };
+const norm = (d) => ({ rows: {}, globals: {}, msgs: {}, ...(d || {}) });
+async function gh(path, opt = {}) {
+  return fetch(`https://api.github.com/repos/${CFG.repo}/contents/${path}`, { ...opt, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
+}
+async function readFile(path) {
+  const r = await gh(path);
+  if (r.status === 404) return { data: null, sha: null };
+  if (r.status === 401) throw { auth: true };
+  if (!r.ok) throw { status: r.status };
+  const j = await r.json();
+  return { data: JSON.parse(b64d(j.content) || '{}'), sha: j.sha };
+}
+let chain = Promise.resolve();
+function mutate(fn, msg) {
+  if (!token) { toast('请先解锁'); return Promise.resolve(); }
+  fn(user); merge(); render(); pending++;
+  const job = async () => {
+    for (let i = 0; i < 5; i++) {
+      const cur = await readFile('user.json'), d = norm(cur.data); fn(d);
+      const r = await gh('user.json', { method: 'PUT', body: JSON.stringify({ message: '设计表：' + msg, content: b64e(JSON.stringify(d, null, 1)), ...(cur.sha ? { sha: cur.sha } : {}) }) });
+      if (r.ok) { if (pending === 1) user = d; return; }
+      if (r.status === 401) throw { auth: true };
+      if (r.status === 409 || r.status === 422) { await sleep(500 + Math.random() * 800); continue; }
+      throw { status: r.status };
+    }
+    throw { status: 'conflict' };
+  };
+  chain = chain.then(job).catch((e) => { toast(e && e.auth ? '令牌失效，请重新设置' : '保存失败，请重试'); }).finally(() => { pending--; if (!pending) poll(); });
+  return chain;
+}
+function save(path, patch) {
+  const [col, key] = path.split('/'), now = Date.now();
+  const p = { ...patch, at: now }; if ('status' in patch) p.statusAt = now;
+  delete p.tab; delete p.id;
+  const label = col === 'msgs' ? '留言' : col === 'globals' ? '整体修改' : key;
+  return mutate((u) => { u[col][key] = { ...(u[col][key] || {}), ...p }; }, label);
+}
+function remove(path) { const [col, key] = path.split('/'); mutate((u) => { delete u[col][key]; }, '删除 ' + key); }
+function newId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+const newer = (u, c) => ((c.statusAt || 0) > (u.statusAt || 0) ? c.status : u.status) || '';
+function merge() {
+  rows = new Map();
+  for (const k of new Set([...Object.keys(user.rows), ...Object.keys(cl.rows)])) {
+    const u = user.rows[k], c = cl.rows[k] || {};
+    if (!u && (k.includes('~new-') || (!c.note && !c.status))) continue;
+    const [t, id] = k.split('~');
+    rows.set(k, { tab: t, id, ...(u || {}), status: newer(u || {}, c), note: c.note || '', at: Math.max(u?.at || 0, c.at || 0) });
+  }
+  globals = Object.entries(user.globals).map(([id, g]) => { const c = cl.globals[id] || {}; return { id, ...g, status: newer(g, c), scope: c.scope || '', note: c.note || '', at: Math.max(g.at || 0, c.at || 0) }; });
+  msgs = Object.entries(user.msgs).map(([id, m]) => { const c = cl.msgs[id] || {}; return { id, ...m, status: c.status || '待处理', reply: c.reply || '' }; });
+  meta = cl.meta || null;
+}
+let polling = false;
+async function poll() {
+  if (!token || polling) return; polling = true;
+  try {
+    const [u, c] = await Promise.all([readFile('user.json'), readFile('claude.json')]);
+    if (!pending) user = norm(u.data);
+    cl = { meta: null, ...norm(c.data) };
+    lastOk = Date.now(); banner(''); merge(); render();
+  } catch (e) {
+    if (e && e.auth) { lock('令牌失效或被撤销，请重新设置。'); }
+    else banner('暂时连不上 GitHub，显示的内容可能不是最新的。');
+  } finally { polling = false; }
+}
+function banner(t) { $('#banner').innerHTML = t ? `<div class="banner">${esc(t)}</div>` : ''; }
+
+/* ---------- header ---------- */
+function renderTop() {
+  const el = $('#claude');
+  let cls = 'off', text = '未连接';
+  if (meta) {
+    const stale = Date.now() > (meta.next || meta.at || 0) + 4 * 60000;
+    if (stale) text = '离线 · 上次 ' + ago(meta.at);
+    else if (meta.state === 'busy') { cls = 'busy'; text = '正在处理：' + (meta.task || ''); }
+    else { cls = 'idle'; text = '待命 · ' + ago(meta.at) + '查看'; }
+  } else if (lastOk) text = 'Claude 尚未上线';
+  el.className = 'pill ' + cls; el.querySelector('b').textContent = text; el.title = text;
+  const c = {}; for (const r of rows.values()) if (r.status) c[r.status] = (c[r.status] || 0) + 1;
+  for (const g of globals) if (g.status) c[g.status] = (c[g.status] || 0) + 1;
+  const open = msgs.filter((m) => m.status !== '已完成').length;
+  $('#counts').innerHTML = ['待做', '进行中', '已完成', '讨论中'].filter((s) => c[s]).map((s) => `<span class="st-${s}">${s} ${c[s]}</span>`).join('') + (open ? `<span class="st-待做">留言 ${open}</span>` : '');
+  for (const a of document.querySelectorAll('#tabs a')) {
+    const t = a.dataset.t; let n = 0;
+    if (t === 'moves' || t === 'pokemon') for (const r of rows.values()) { if (r.tab === t && (r.status === '待做' || r.status === '进行中')) n++; }
+    if (t === 'global') n = globals.filter((g) => g.status === '待做' || g.status === '进行中').length;
+    if (t === 'msgs') n = open;
+    a.classList.toggle('on', t === tab);
+    a.innerHTML = esc(a.textContent.replace(/\d+$/, '')) + (n ? `<sup>${n}</sup>` : '');
+  }
+}
+
+/* ---------- table views ---------- */
+function rowOf(t, id) { return rows.get(t + '~' + id) || {}; }
+function items(t) {
+  const list = (t === 'moves' ? base.moves : base.pokemon).map((x) => ({ ...x, r: rowOf(t, x.id) }));
+  for (const r of rows.values()) if (r.tab === t && r.isNew) list.unshift({ id: r.id, name: r.name || '', isNew: true, r, type: '', types: '' });
+  const q = fq.trim().toLowerCase();
+  let out = list.filter((x) => {
+    if (q && !(x.name + ' ' + x.id + ' ' + (x.brief || '') + ' ' + (x.r.dir || '')).toLowerCase().includes(q)) return false;
+    if (ft && !x.isNew && !(t === 'moves' ? x.type === ft : x.types.split('/').includes(ft))) return false;
+    if (t === 'moves' && fk && !x.isNew) {
+      if (fk === 'ability' ? x.kind !== 'ability' : x.cat !== fk) return false;
+    }
+    if (fs === '有方向' && !x.r.dir) return false;
+    if (fs && fs !== '有方向' && x.r.status !== fs) return false;
+    return true;
+  });
+  if (sortK) out.sort((a, b) => {
+    const va = sortK === 'status' ? STATUS.indexOf(a.r.status) : a[sortK], vb = sortK === 'status' ? STATUS.indexOf(b.r.status) : b[sortK];
+    const na = typeof va === 'number', nb = typeof vb === 'number';
+    if (na && nb) return (va - vb) * sortD;
+    if (na !== nb) return na ? -1 : 1;
+    return String(va ?? '').localeCompare(String(vb ?? ''), 'zh') * sortD;
+  });
+  return out;
+}
+function th(label, k) { return `<th ${k ? `data-s="${k}" class="${sortK === k ? 's' + (sortD < 0 ? ' up' : '') : ''}"` : ''}>${label}</th>`; }
+function editCells(t, x) {
+  const r = x.r;
+  return `<td class="dir" data-dir="${esc(t + '~' + x.id)}">${r.dir ? esc(r.dir) : '<span class="ph">＋</span>'}</td>
+  <td><select class="st st-${esc(r.status || '')}" data-st="${esc(t + '~' + x.id)}" aria-label="修改状态"><option value="">—</option>${STATUS.map((s) => `<option${r.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
+  <td class="note">${esc(r.note || '')}${r.at ? `<div class="meta">${ago(r.at)}</div>` : ''}</td>`;
+}
+function nameCell(t, x, extra) {
+  const tc = base.types[t === 'moves' ? x.type : (x.types || '').split('/')[0]] || 'transparent';
+  if (x.isNew) return `<td class="nm" style="--tc:var(--gold)"><input data-newname="${esc(t + '~' + x.id)}" value="${esc(x.name)}" placeholder="新${t === 'moves' ? '招式' : '宝可梦'}名称" aria-label="名称"></td>`;
+  return `<td class="nm" style="--tc:${esc(tc)}"><button data-open="${esc(x.id)}">${extra || ''}<span>${esc(x.name)}<small>${esc(x.id)}</small></span></button></td>`;
+}
+function renderMoves() {
+  const list = items('moves');
+  const body = list.map((x) => {
+    if (x.isNew) return `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('moves', x)}<td colspan="8" class="meta">新招式 · 在右侧写设计方向 <button class="del" data-delnew="${esc('moves~' + x.id)}" aria-label="删除">×</button></td>${editCells('moves', x)}</tr>`;
+    const ab = x.kind === 'ability';
+    const kind = ab ? '<span class="tag" style="color:var(--gold);border-color:var(--gold)">特性</span>' : `${esc(KIND[x.kind] || x.kind)}<span class="meta"> · ${esc(CAT[x.cat] || '')}</span>`;
+    let tr = `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('moves', x)}<td>${typeChip(x.type)}</td><td style="white-space:nowrap">${kind}</td>
+      <td class="num">${ab ? '' : esc(x.power)}</td><td class="num">${ab ? '' : esc(x.cd)}</td><td class="num">${ab ? '' : esc(x.range)}</td>
+      <td><span class="r-${esc(x.rarity)}">${esc(RAR[x.rarity] || (ab ? '' : '—'))}</span></td><td style="white-space:nowrap">${esc(growText(x.growth))}</td>
+      <td class="fx">${esc(ab ? x.holders : x.brief)}</td>${editCells('moves', x)}</tr>`;
+    if (opened.has(x.id)) {
+      const dl = ab
+        ? x.stages.map((s, i) => `<dt>${i + 1} 阶</dt><dd>${esc(s)}</dd>`).join('') + `<dt>持有者</dt><dd>${esc(x.holders || '—')}${x.ownOnly ? '（其他宝可梦学不会）' : ''}</dd>`
+        : `<dt>简述</dt><dd>${esc(x.brief)}</dd><dt>描述</dt><dd>${esc(x.desc)}</dd>`;
+      tr += `<tr class="det"><td colspan="12"><dl>${dl}</dl></td></tr>`;
+    }
+    return tr;
+  }).join('');
+  return { head: `<tr>${th('名称', 'name')}${th('属性', 'type')}${th('类型', 'kind')}${th('威力', 'power')}${th('冷却', 'cd')}${th('射程', 'range')}${th('稀有度', 'rarity')}${th('成长')}${th('效果 / 持有者')}${th('修改方向')}${th('状态', 'status')}${th('Claude 说明')}</tr>`, body, n: list.length };
+}
+function renderPokemon() {
+  const list = items('pokemon');
+  const body = list.map((x) => {
+    if (x.isNew) return `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('pokemon', x)}<td colspan="8" class="meta">新宝可梦 · 在右侧写设计方向 <button class="del" data-delnew="${esc('pokemon~' + x.id)}" aria-label="删除">×</button></td>${editCells('pokemon', x)}</tr>`;
+    const ab = x.ability ? `${esc(base.abilityNames[x.ability] || x.ability)} <span class="meta">Lv${esc(x.abilityLv)}</span>` : '—';
+    const evo = x.evoAt ? `Lv${esc(x.evoAt)} →` : '';
+    const evoM = x.evoMoves ? x.evoMoves.split(' ').map(moveName).join('、') : '';
+    let tr = `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('pokemon', x, `<img src="img/${esc(x.id)}.webp" alt="" loading="lazy">`)}
+      <td>${x.types.split('/').map(typeChip).join(' ')}</td><td class="num">${esc(x.hp)}</td><td class="num">${esc(x.atk)}</td><td class="num">${esc(x.spa)}</td><td class="num">${esc(x.spe)}</td><td class="num">${esc(x.weight)}</td>
+      <td style="white-space:nowrap">${ab}</td><td style="white-space:nowrap">${evo}${evoM ? `<div class="meta">学会 ${esc(evoM)}</div>` : ''}</td>${editCells('pokemon', x)}</tr>`;
+    if (opened.has(x.id)) {
+      const m = base.moves.find((mm) => mm.id === 'ability_' + x.ability);
+      const dl = (m ? m.stages.map((s, i) => `<dt>${esc(m.name)} ${i + 1} 阶</dt><dd${i === x.abilityLv ? ' style="color:var(--gold)"' : ''}>${esc(s)}</dd>`).join('') : '') + `<dt>第几形态</dt><dd>${esc(x.stage)}</dd>`;
+      tr += `<tr class="det"><td colspan="12"><dl>${dl}</dl></td></tr>`;
+    }
+    return tr;
+  }).join('');
+  return { head: `<tr>${th('名称', 'name')}${th('属性', 'types')}${th('生命', 'hp')}${th('物攻', 'atk')}${th('特攻', 'spa')}${th('速度', 'spe')}${th('体重', 'weight')}${th('特性')}${th('进化')}${th('修改方向')}${th('状态', 'status')}${th('Claude 说明')}</tr>`, body, n: list.length };
+}
+function renderTable() {
+  const isM = tab === 'moves';
+  const typeOpts = Object.keys(base.types).filter((t) => isM || t !== '无').map((t) => `<option${ft === t ? ' selected' : ''}>${t}</option>`).join('');
+  const kindSel = isM ? `<select id="fk" aria-label="类别"><option value="">全部类别</option>${[['physical', '物理'], ['special', '特殊'], ['status', '变化'], ['ability', '特性']].map(([v, l]) => `<option value="${v}"${fk === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
+  const { head, body, n } = isM ? renderMoves() : renderPokemon();
+  $('#view').innerHTML = `<div class="tool">
+    <input id="fq" type="search" placeholder="搜索名称、效果、方向" value="${esc(fq)}" aria-label="搜索">
+    <select id="ft" aria-label="属性"><option value="">全部属性</option>${typeOpts}</select>${kindSel}
+    <select id="fs" aria-label="状态"><option value="">全部状态</option>${['有方向', ...STATUS].map((s) => `<option${fs === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
+    <span class="n">${n} 项</span><span style="flex:1"></span>
+    <button class="btn" id="addrow">＋ 新${isM ? '招式' : '宝可梦'}</button></div>
+    <div class="scroll"><table><thead>${head}</thead><tbody>${body || '<tr><td colspan="12" class="empty">没有符合条件的项</td></tr>'}</tbody></table></div>`;
+}
+
+/* ---------- global changes ---------- */
+function renderGlobal() {
+  const list = [...globals].sort((a, b) => (a.status === '已上线') - (b.status === '已上线') || (b.created || 0) - (a.created || 0));
+  $('#view').innerHTML = `<div class="tool"><span class="n">影响全局的改动方向，例如"所有辅助招式冷却 -25%"</span><span style="flex:1"></span><button class="btn pri" id="addg">＋ 整体修改</button></div>
+  <div class="cards">${list.map((g) => `<div class="card ${g.status === '待做' || g.status === '进行中' ? 'has' : ''}">
+    <div class="row"><input class="t" data-gt="${esc(g.id)}" value="${esc(g.title)}" placeholder="标题" aria-label="标题">
+      <select class="st st-${esc(g.status || '')}" data-gst="${esc(g.id)}" aria-label="修改状态"><option value="">—</option>${STATUS.map((s) => `<option${g.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
+      <button class="del" data-gdel="${esc(g.id)}" aria-label="删除">×</button></div>
+    <textarea data-gd="${esc(g.id)}" placeholder="修改方向" aria-label="修改方向">${esc(g.dir)}</textarea>
+    ${g.scope ? `<div><span class="k">影响范围</span> ${esc(g.scope)}</div>` : ''}
+    ${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}
+    <div class="meta">${ago(g.at)}</div></div>`).join('') || '<p class="empty">还没有整体修改</p>'}</div>`;
+}
+
+/* ---------- messages ---------- */
+function renderMsgs() {
+  const list = [...msgs].sort((a, b) => (b.at || 0) - (a.at || 0));
+  const st = (s) => `<span class="tag st-${s === '已完成' ? '已完成' : s === '处理中' ? '进行中' : '待做'}">${esc(s || '待处理')}</span>`;
+  $('#view').innerHTML = `<div class="compose"><textarea id="msg" placeholder="给 Claude 的指令，例如：把所有虫系招式标成讨论中（Ctrl+Enter 发送）" aria-label="留言"></textarea><button class="btn pri" id="send">发送</button></div>
+  <div class="cards">${list.map((m) => `<div class="card"><div class="row">${st(m.status)}<span class="meta">${ago(m.at)}</span><span style="flex:1"></span><button class="del" data-mdel="${esc(m.id)}" aria-label="删除">×</button></div>
+    <div style="white-space:pre-wrap">${esc(m.text)}</div>${m.reply ? `<div class="note" style="white-space:pre-wrap">${esc(m.reply)}</div>` : ''}</div>`).join('') || '<p class="empty">还没有留言</p>'}</div>`;
+}
+
+function render() {
+  if (!base || locked) return;
+  const a = document.activeElement;
+  if (a && a.matches('textarea, input:not([type=search])') && a.closest('#view')) { deferred = true; renderTop(); return; }
+  deferred = false;
+  const y = window.scrollY, sx = document.querySelector('.scroll')?.scrollLeft || 0;
+  if (tab === 'moves' || tab === 'pokemon') renderTable(); else if (tab === 'global') renderGlobal(); else renderMsgs();
+  const s = document.querySelector('.scroll'); if (s) s.scrollLeft = sx;
+  window.scrollTo(0, y);
+  renderTop();
+}
+function flush() { if (deferred) setTimeout(render, 0); }
+
+/* ---------- events ---------- */
+const view = $('#view');
+view.addEventListener('input', (e) => {
+  if (e.target.id === 'fq') { fq = e.target.value; const pos = e.target.selectionStart; renderTable(); const i = $('#fq'); i.focus(); i.setSelectionRange(pos, pos); }
+});
+view.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id === 'ft') { ft = t.value; remember(); render(); }
+  else if (t.id === 'fk') { fk = t.value; remember(); render(); }
+  else if (t.id === 'fs') { fs = t.value; remember(); render(); }
+  else if (t.dataset.st) { const [tb, id] = t.dataset.st.split('~'); save('rows/' + t.dataset.st, { tab: tb, id, status: t.value, at: Date.now() }); }
+  else if (t.dataset.gst) save('globals/' + t.dataset.gst, { status: t.value, at: Date.now() });
+});
+view.addEventListener('click', (e) => {
+  const t = e.target.closest('button, th, td.dir');
+  if (!t) return;
+  if (t.dataset.open) { opened.has(t.dataset.open) ? opened.delete(t.dataset.open) : opened.add(t.dataset.open); render(); }
+  else if (t.matches('th[data-s]')) { const k = t.dataset.s; if (sortK === k) { if (sortD > 0) sortD = -1; else sortK = ''; } else { sortK = k; sortD = 1; } render(); }
+  else if (t.matches('td.dir') && !t.querySelector('textarea')) {
+    const key = t.dataset.dir, r = rows.get(key) || {};
+    t.innerHTML = `<textarea aria-label="修改方向" placeholder="用一句话写怎么改">${esc(r.dir || '')}</textarea>`;
+    const ta = t.querySelector('textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  else if (t.id === 'addrow') {
+    const id = 'new-' + Date.now().toString(36);
+    save(`rows/${tab}~${id}`, { isNew: true, name: '', dir: '', status: '待做' }); setTimeout(() => document.querySelector(`[data-newname="${tab}~${id}"]`)?.focus(), 50);
+  }
+  else if (t.dataset.delnew) { if (t.dataset.confirm) remove('rows/' + t.dataset.delnew); else { t.dataset.confirm = '1'; t.textContent = '确认删除'; } }
+  else if (t.id === 'addg') { const id = newId('g'); save('globals/' + id, { title: '', dir: '', status: '待做', created: Date.now() }); setTimeout(() => document.querySelector(`[data-gt="${id}"]`)?.focus(), 50); }
+  else if (t.dataset.gdel) { if (t.dataset.confirm) remove('globals/' + t.dataset.gdel); else { t.dataset.confirm = '1'; t.textContent = '确认删除'; } }
+  else if (t.dataset.mdel) { if (t.dataset.confirm) remove('msgs/' + t.dataset.mdel); else { t.dataset.confirm = '1'; t.textContent = '确认删除'; } }
+  else if (t.id === 'send') send();
+});
+view.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { if (e.target.id === 'msg') send(); else e.target.blur(); }
+  if (e.key === 'Escape' && e.target.matches('td.dir textarea')) { e.target.dataset.cancel = '1'; e.target.blur(); }
+});
+view.addEventListener('focusout', (e) => {
+  const t = e.target;
+  if (t.matches('td.dir textarea')) {
+    const key = t.closest('td').dataset.dir, r = rows.get(key) || {}, v = t.value.trim();
+    if (!t.dataset.cancel && v !== (r.dir || '')) {
+      const [tb, id] = key.split('~');
+      const patch = { tab: tb, id, dir: v, at: Date.now() };
+      if (v && (!r.status || r.status === '已完成' || r.status === '已上线' || r.status === '搁置')) patch.status = '待做';
+      if (!v && r.status === '待做') patch.status = '';
+      save('rows/' + key, patch);
+    }
+    setTimeout(render, 0); return;
+  }
+  if (t.dataset.newname !== undefined && t.value.trim() !== (rows.get(t.dataset.newname)?.name || '')) save('rows/' + t.dataset.newname, { name: t.value.trim(), at: Date.now() });
+  if (t.dataset.gt !== undefined) { const g = globals.find((x) => x.id === t.dataset.gt); if (g && t.value.trim() !== (g.title || '')) save('globals/' + g.id, { title: t.value.trim(), at: Date.now() }); }
+  if (t.dataset.gd !== undefined) { const g = globals.find((x) => x.id === t.dataset.gd); if (g && t.value.trim() !== (g.dir || '')) save('globals/' + g.id, { dir: t.value.trim(), at: Date.now(), ...(g.status === '已上线' || g.status === '已完成' ? { status: '待做' } : {}) }); }
+  setTimeout(flush, 0);
+});
+function send() {
+  const ta = $('#msg'), v = ta.value.trim();
+  if (!v) return;
+  ta.value = '';
+  save('msgs/' + newId('m'), { text: v }).then(() => toast('已发送'));
+}
+function route() { const h = location.hash.slice(1); tab = TABS.includes(h) ? h : 'moves'; render(); }
+window.addEventListener('hashchange', route);
+setInterval(renderTop, 30000);
+
+/* ---------- lock / setup ---------- */
+const u8 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const s64 = (b) => { const a = new Uint8Array(b); let r = ''; for (const x of a) r += String.fromCharCode(x); return btoa(r); };
+async function deriveKey(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+let locked = true, timerOn = false;
+function lock(msg) { token = null; try { localStorage.removeItem(TOKEN_KEY); } catch {} showGate(msg); }
+function showGate(msg) {
+  locked = true; $('#tabs').hidden = true; $('#lockbtn').hidden = true; $('#claude').hidden = true; $('#counts').innerHTML = ''; banner('');
+  const setup = !CFG.ct || location.hash === '#setup';
+  $('#view').innerHTML = setup ? `<form class="gate" id="setupf"><h2>首次设置</h2>
+    <label>数据仓库<input id="srepo" value="${esc(CFG.repo || '')}" required></label>
+    <label>GitHub 令牌<input id="stok" type="password" autocomplete="off" required></label>
+    <label>设一个密码（至少 10 位）<input id="spw" type="password" autocomplete="new-password" minlength="10" required></label>
+    <label>再输一次<input id="spw2" type="password" autocomplete="new-password" required></label>
+    <button class="btn pri">生成</button><p class="err" id="gerr">${esc(msg || '')}</p><div id="sout"></div></form>`
+    : `<form class="gate" id="unlockf"><h2>输入密码</h2>
+    <input id="upw" type="password" autocomplete="current-password" aria-label="密码" required>
+    <button class="btn pri">进入</button><p class="err" id="gerr">${esc(msg || '')}</p></form>`;
+  setTimeout(() => (document.querySelector('#upw') || document.querySelector('#stok'))?.focus(), 30);
+}
+function start() {
+  locked = false; $('#tabs').hidden = false; $('#lockbtn').hidden = false; $('#claude').hidden = false;
+  document.activeElement?.blur?.();
+  if (location.hash === '#setup') history.replaceState(null, '', location.pathname);
+  route(); poll();
+  if (!timerOn) { timerOn = true; setInterval(poll, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); }
+}
+view.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('#gerr'), btn = e.target.querySelector('button'); err.textContent = ''; btn.disabled = true;
+  try {
+    if (e.target.id === 'unlockf') {
+      const key = await deriveKey($('#upw').value, u8(CFG.salt));
+      let tk; try { tk = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8(CFG.iv) }, key, u8(CFG.ct))); } catch { err.textContent = '密码不对'; return; }
+      token = tk; try { localStorage.setItem(TOKEN_KEY, tk); } catch {}
+      start();
+    } else {
+      const repo = $('#srepo').value.trim(), tk = $('#stok').value.trim(), pw = $('#spw').value;
+      if (pw !== $('#spw2').value) { err.textContent = '两次密码不一致'; return; }
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + tk, Accept: 'application/vnd.github+json' } });
+      if (!r.ok) { err.textContent = `令牌无法访问这个仓库（${r.status}）`; return; }
+      const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(pw, salt), new TextEncoder().encode(tk));
+      const out = JSON.stringify({ repo, salt: s64(salt), iv: s64(iv), ct: s64(ct) });
+      token = tk; CFG.repo = repo; try { localStorage.setItem(TOKEN_KEY, tk); } catch {}
+      $('#sout').innerHTML = `<p>把下面这段发给 Claude（不含令牌明文，可以放心发）：</p><textarea readonly id="sblob" rows="5"></textarea>
+        <div class="row" style="display:flex;gap:8px"><button type="button" class="btn" id="scopy">复制</button><button type="button" class="btn pri" id="sgo">开始使用</button></div>`;
+      $('#sblob').value = out;
+    }
+  } catch { err.textContent = '连不上 GitHub，请稍后再试'; } finally { btn.disabled = false; }
+});
+view.addEventListener('click', (e) => {
+  if (e.target.id === 'scopy') { const t = $('#sblob'); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('已复制'), () => toast('请手动复制')); }
+  if (e.target.id === 'sgo') start();
+});
+$('#lockbtn').addEventListener('click', () => lock(''));
+
+/* ---------- load ---------- */
+fetch('data.json', { cache: 'no-cache' }).then((r) => r.json()).then((d) => { base = d; if (CFG.ct && token && location.hash !== '#setup') start(); else showGate(); })
+  .catch(() => { $('#view').innerHTML = '<p class="empty">数据载入失败，请刷新</p>'; });
+}
+</script>
+</body>
+</html>
