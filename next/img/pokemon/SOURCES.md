@@ -21,3 +21,5 @@
 2026-12-02 一般系进化链补齐追加 2 张普通形态立绘：herdier（#507 哈约克）、igglybuff（#174 宝宝丁），从 PokeAPI/sprites 的 `sprites/pokemon/other/official-artwork/{全国图鉴编号}.png` 获取。
 
 这些资源用于本地宝可梦同人游戏原型。本工程未改动来源项目，也未新增资源授权声明。宝可梦形象及相关权利归其原权利人所有。
+
+2026-12-03 补全进化链追加 12 张普通形态立绘：pidgey、bayleef、piloswine、machoke、haunter、kadabra、kirlia、boldore、pupitar、dusclops、magneton、lairon。从 PokeAPI/sprites 的 `sprites/pokemon/other/official-artwork/{全国图鉴编号}.png` 获取，均为 475×475 透明 PNG；攻击、特攻、速度、体重由 PokéAPI 核对，HP 按同一进化链前后形态插值。
