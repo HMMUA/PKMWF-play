@@ -166,7 +166,7 @@ const b64d = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/
 const b64e = (s) => { const b = new TextEncoder().encode(s); let r = ''; for (let i = 0; i < b.length; i += 0x8000) r += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(r); };
 const norm = (d) => ({ rows: {}, globals: {}, msgs: {}, ...(d || {}) });
 async function gh(path, opt = {}) {
-  return fetch(`https://api.github.com/repos/${CFG.repo}/contents/${path}`, { ...opt, cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(opt.body ? 30000 : 15000) : undefined,
+  return fetch(`https://api.github.com/repos/${CFG.repo}/contents/${path}`, { ...opt, cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(opt.body ? 45000 : 40000) : undefined,
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
 }
 async function readFile(path) {
@@ -227,7 +227,7 @@ async function poll() {
     lastOk = Date.now(); banner(''); merge(); render();
   } catch (e) {
     if (e && e.auth) { lock('令牌失效或被撤销，请重新设置。'); }
-    else { lastFail = Date.now(); banner('暂时连不上 GitHub（手机上可能需要能访问 GitHub 的网络），显示的内容可能不是最新的。'); renderTop(); }
+    else { lastFail = Date.now(); const why = e && e.status ? 'GitHub 返回 ' + e.status : e && e.name === 'TimeoutError' ? '等了 40 秒没响应' : '网络错误' + (e && e.message ? '：' + e.message : ''); banner('暂时连不上 GitHub（' + why + '），20 秒后自动重试。'); renderTop(); }
   } finally { polling = false; }
 }
 function banner(t) { $('#banner').innerHTML = t ? `<div class="banner">${esc(t)}</div>` : ''; }
