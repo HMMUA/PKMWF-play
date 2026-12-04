@@ -25,7 +25,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px max(2vw
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 h1{font-size:20px;margin:0;letter-spacing:.02em}
 .pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);font-size:14px;max-width:100%}
-.usage{gap:10px;color:var(--muted,#9aa);font-size:13px}.usage i{font-style:normal;font-weight:600}.usage .hi{color:#f0a040}.usage .full{color:#e5484d}
+.usage[hidden]{display:none}.usage{gap:10px;color:var(--muted,#9aa);font-size:13px}.usage i{font-style:normal;font-weight:600}.usage .hi{color:#f0a040}.usage .full{color:#e5484d}
 .pill b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--dim)}
 .idle .dot{background:var(--green)}.busy .dot{background:var(--blue);animation:pulse 1s ease-in-out infinite}
@@ -160,13 +160,13 @@ const CFG = window.SHEET_CONFIG || {};
 const TOKEN_KEY = 'pkmwf-sheet-token';
 let token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch {}
 let user = { rows: {}, globals: {}, msgs: {} }, cl = { rows: {}, globals: {}, msgs: {}, meta: null };
-let pending = 0, lastOk = 0;
+let pending = 0, lastOk = 0, lastFail = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64d = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
 const b64e = (s) => { const b = new TextEncoder().encode(s); let r = ''; for (let i = 0; i < b.length; i += 0x8000) r += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(r); };
 const norm = (d) => ({ rows: {}, globals: {}, msgs: {}, ...(d || {}) });
 async function gh(path, opt = {}) {
-  return fetch(`https://api.github.com/repos/${CFG.repo}/contents/${path}`, { ...opt, cache: 'no-store',
+  return fetch(`https://api.github.com/repos/${CFG.repo}/contents/${path}`, { ...opt, cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(opt.body ? 30000 : 15000) : undefined,
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
 }
 async function readFile(path) {
@@ -227,7 +227,7 @@ async function poll() {
     lastOk = Date.now(); banner(''); merge(); render();
   } catch (e) {
     if (e && e.auth) { lock('令牌失效或被撤销，请重新设置。'); }
-    else banner('暂时连不上 GitHub，显示的内容可能不是最新的。');
+    else { lastFail = Date.now(); banner('暂时连不上 GitHub（手机上可能需要能访问 GitHub 的网络），显示的内容可能不是最新的。'); renderTop(); }
   } finally { polling = false; }
 }
 function banner(t) { $('#banner').innerHTML = t ? `<div class="banner">${esc(t)}</div>` : ''; }
@@ -259,6 +259,8 @@ function renderTop() {
     else if (meta.state === 'busy') { cls = 'busy'; text = '正在处理：' + (meta.task || ''); }
     else { cls = 'idle'; text = '待命 · ' + ago(meta.at) + '查看'; }
   } else if (lastOk) text = 'Claude 尚未上线';
+  else if (lastFail) text = '连不上 GitHub';
+  else text = '连接中…';
   el.className = 'pill ' + cls; el.querySelector('b').textContent = text; el.title = text;
   renderUsage();
   const c = {}; for (const r of rows.values()) if (r.status) c[r.status] = (c[r.status] || 0) + 1;
