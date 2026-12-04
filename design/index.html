@@ -53,6 +53,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.has td{background:var(--goldbg)}
 .nm{position:sticky;left:0;background:var(--panel);z-index:1;min-width:132px;border-left:4px solid var(--tc,transparent)}
 tr.has .nm{background:var(--goldbg)}
+tr.done td.dir{color:var(--dim)}
 .nm button{background:none;border:0;padding:0;text-align:left;font-weight:600;display:flex;align-items:center;gap:8px}
 .nm img{width:36px;height:36px;margin:-4px 0;image-rendering:auto}
 .nm small{display:block;font-weight:400;color:var(--dim);font-size:12px}
@@ -302,6 +303,9 @@ function items(t) {
   });
   return out;
 }
+// Finished rows go back to the plain look (the direction stays, dimmed).
+const DONE = ['已完成', '已上线'];
+function rowCls(r) { return !r.dir ? '' : DONE.includes(r.status) && !draft(r) ? 'done' : 'has'; }
 function th(label, k) { return `<th ${k ? `data-s="${k}" class="${sortK === k ? 's' + (sortD < 0 ? ' up' : '') : ''}"` : ''}>${label}</th>`; }
 function editCells(t, x) {
   const r = x.r;
@@ -317,10 +321,10 @@ function nameCell(t, x, extra) {
 function renderMoves() {
   const list = items('moves');
   const body = list.map((x) => {
-    if (x.isNew) return `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('moves', x)}<td colspan="8" class="meta">新招式 · 在右侧写设计方向 <button class="del" data-delnew="${esc('moves~' + x.id)}" aria-label="删除">×</button></td>${editCells('moves', x)}</tr>`;
+    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('moves', x)}<td colspan="8" class="meta">新招式 · 在右侧写设计方向 <button class="del" data-delnew="${esc('moves~' + x.id)}" aria-label="删除">×</button></td>${editCells('moves', x)}</tr>`;
     const ab = x.kind === 'ability';
     const kind = ab ? '<span class="tag" style="color:var(--gold);border-color:var(--gold)">特性</span>' : `${esc(KIND[x.kind] || x.kind)}<span class="meta"> · ${esc(CAT[x.cat] || '')}</span>`;
-    let tr = `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('moves', x)}<td>${typeChip(x.type)}</td><td style="white-space:nowrap">${kind}</td>
+    let tr = `<tr class="${rowCls(x.r)}">${nameCell('moves', x)}<td>${typeChip(x.type)}</td><td style="white-space:nowrap">${kind}</td>
       <td class="num">${ab ? '' : esc(x.power)}</td><td class="num">${ab ? '' : esc(x.cd)}</td><td class="num">${ab ? '' : esc(x.range)}</td>
       <td><span class="r-${esc(x.rarity)}">${esc(RAR[x.rarity] || (ab ? '' : '—'))}</span></td><td style="white-space:nowrap">${esc(growText(x.growth))}</td>
       <td class="fx">${esc(ab ? x.holders : x.brief)}</td>${editCells('moves', x)}</tr>`;
@@ -337,11 +341,11 @@ function renderMoves() {
 function renderPokemon() {
   const list = items('pokemon');
   const body = list.map((x) => {
-    if (x.isNew) return `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('pokemon', x)}<td colspan="8" class="meta">新宝可梦 · 在右侧写设计方向 <button class="del" data-delnew="${esc('pokemon~' + x.id)}" aria-label="删除">×</button></td>${editCells('pokemon', x)}</tr>`;
+    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('pokemon', x)}<td colspan="8" class="meta">新宝可梦 · 在右侧写设计方向 <button class="del" data-delnew="${esc('pokemon~' + x.id)}" aria-label="删除">×</button></td>${editCells('pokemon', x)}</tr>`;
     const ab = x.ability ? `${esc(base.abilityNames[x.ability] || x.ability)} <span class="meta">Lv${esc(x.abilityLv)}</span>` : '—';
     const evo = x.evoAt ? `Lv${esc(x.evoAt)} →` : '';
     const evoM = x.evoMoves ? x.evoMoves.split(' ').map(moveName).join('、') : '';
-    let tr = `<tr class="${x.r.dir ? 'has' : ''}">${nameCell('pokemon', x, `<img src="img/${esc(x.id)}.webp" alt="" loading="lazy">`)}
+    let tr = `<tr class="${rowCls(x.r)}">${nameCell('pokemon', x, `<img src="img/${esc(x.id)}.webp" alt="" loading="lazy">`)}
       <td>${x.types.split('/').map(typeChip).join(' ')}</td><td class="num">${esc(x.hp)}</td><td class="num">${esc(x.atk)}</td><td class="num">${esc(x.spa)}</td><td class="num">${esc(x.spe)}</td><td class="num">${esc(x.weight)}</td>
       <td style="white-space:nowrap">${ab}</td><td style="white-space:nowrap">${evo}${evoM ? `<div class="meta">学会 ${esc(evoM)}</div>` : ''}</td>${editCells('pokemon', x)}</tr>`;
     if (opened.has(x.id)) {
