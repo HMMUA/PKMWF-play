@@ -484,8 +484,12 @@ view.addEventListener('submit', async (e) => {
     } else {
       const repo = $('#srepo').value.trim(), tk = $('#stok').value.trim(), pw = $('#spw').value;
       if (pw !== $('#spw2').value) { err.textContent = '两次密码不一致'; return; }
-      const r = await fetch(`https://api.github.com/repos/${repo}/contents/`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + tk, Accept: 'application/vnd.github+json' } });
-      if (!r.ok) { err.textContent = `令牌无法访问这个仓库（${r.status}）`; return; }
+      const H = { cache: 'no-store', headers: { Authorization: 'Bearer ' + tk, Accept: 'application/vnd.github+json' } };
+      const r0 = await fetch(`https://api.github.com/repos/${repo}`, H);
+      if (r0.status === 401) { err.textContent = '令牌无效或已删除'; return; }
+      if (!r0.ok) { err.textContent = `令牌看不到这个仓库（${r0.status}）：检查令牌的 Repository access 是否选了 ${repo}`; return; }
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/user.json`, H);
+      if (!r.ok) { err.textContent = `令牌没有读取内容的权限（${r.status}）：检查 Permissions 里 Contents 是否为 Read and write`; return; }
       const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
       const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(pw, salt), new TextEncoder().encode(tk));
       const out = JSON.stringify({ repo, salt: s64(salt), iv: s64(iv), ct: s64(ct) });
