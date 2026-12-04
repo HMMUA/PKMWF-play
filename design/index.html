@@ -90,6 +90,9 @@ tr.det td{background:var(--on);padding:10px 14px 12px}
 .gate h2{margin:0;font-size:20px}.gate label{display:grid;gap:4px;color:var(--mute);font-size:14px}
 .gate input,.gate textarea{height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
 .gate textarea{height:auto;padding:8px;font-size:13px;word-break:break-all}.err{color:var(--red);margin:0;min-height:1em}
+.dft{display:inline-block;margin-top:4px;font-size:12px;color:var(--gold);border:1px dashed var(--gold);border-radius:4px;padding:0 5px}
+.card.draft{border-style:dashed;border-color:var(--gold)}
+#confirm{height:36px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}
 @media(max-width:600px){h1{font-size:17px}.counts{margin-left:0}.tool input{max-width:none}.compose{flex-direction:column;align-items:stretch}}
@@ -101,6 +104,7 @@ tr.det td{background:var(--on);padding:10px 14px 12px}
     <h1>PKMWF 设计表</h1>
     <span class="pill" id="claude"><span class="dot"></span><b>连接中…</b></span>
     <div class="counts" id="counts"></div>
+    <button class="btn pri" id="confirm" hidden>确认修改</button>
     <button class="lock" id="lockbtn" title="锁定" aria-label="锁定">锁定</button>
   </div>
   <nav class="tabs" id="tabs">
@@ -205,9 +209,9 @@ function merge() {
     const u = user.rows[k], c = cl.rows[k] || {};
     if (!u && (k.includes('~new-') || (!c.note && !c.status))) continue;
     const [t, id] = k.split('~');
-    rows.set(k, { tab: t, id, ...(u || {}), status: newer(u || {}, c), note: c.note || '', at: Math.max(u?.at || 0, c.at || 0) });
+    rows.set(k, { tab: t, id, ...(u || {}), uat: u?.at || 0, status: newer(u || {}, c), note: c.note || '', at: Math.max(u?.at || 0, c.at || 0) });
   }
-  globals = Object.entries(user.globals).map(([id, g]) => { const c = cl.globals[id] || {}; return { id, ...g, status: newer(g, c), scope: c.scope || '', note: c.note || '', at: Math.max(g.at || 0, c.at || 0) }; });
+  globals = Object.entries(user.globals).map(([id, g]) => { const c = cl.globals[id] || {}; return { id, ...g, uat: g.at || 0, status: newer(g, c), scope: c.scope || '', note: c.note || '', at: Math.max(g.at || 0, c.at || 0) }; });
   msgs = Object.entries(user.msgs).map(([id, m]) => { const c = cl.msgs[id] || {}; return { id, ...m, status: c.status || '待处理', reply: c.reply || '' }; });
   meta = cl.meta || null;
 }
@@ -227,7 +231,10 @@ async function poll() {
 function banner(t) { $('#banner').innerHTML = t ? `<div class="banner">${esc(t)}</div>` : ''; }
 
 /* ---------- header ---------- */
+const draft = (r) => (r.uat || 0) > (user.submittedAt || 0);
+const drafts = () => [...rows.values()].filter(draft).length + globals.filter(draft).length;
 function renderTop() {
+  const n = locked ? 0 : drafts(), cb = $('#confirm'); cb.hidden = !n; cb.textContent = `确认 ${n} 处修改`;
   const el = $('#claude');
   let cls = 'off', text = '未连接';
   if (meta) {
@@ -279,7 +286,7 @@ function items(t) {
 function th(label, k) { return `<th ${k ? `data-s="${k}" class="${sortK === k ? 's' + (sortD < 0 ? ' up' : '') : ''}"` : ''}>${label}</th>`; }
 function editCells(t, x) {
   const r = x.r;
-  return `<td class="dir" data-dir="${esc(t + '~' + x.id)}">${r.dir ? esc(r.dir) : '<span class="ph">＋</span>'}</td>
+  return `<td class="dir" data-dir="${esc(t + '~' + x.id)}">${r.dir ? esc(r.dir) : '<span class="ph">＋</span>'}${draft(r) ? '<div class="dft">未确认</div>' : ''}</td>
   <td><select class="st st-${esc(r.status || '')}" data-st="${esc(t + '~' + x.id)}" aria-label="修改状态"><option value="">—</option>${STATUS.map((s) => `<option${r.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
   <td class="note">${esc(r.note || '')}${r.at ? `<div class="meta">${ago(r.at)}</div>` : ''}</td>`;
 }
@@ -345,14 +352,14 @@ function renderTable() {
 function renderGlobal() {
   const list = [...globals].sort((a, b) => (a.status === '已上线') - (b.status === '已上线') || (b.created || 0) - (a.created || 0));
   $('#view').innerHTML = `<div class="tool"><span class="n">影响全局的改动方向，例如"所有辅助招式冷却 -25%"</span><span style="flex:1"></span><button class="btn pri" id="addg">＋ 整体修改</button></div>
-  <div class="cards">${list.map((g) => `<div class="card ${g.status === '待做' || g.status === '进行中' ? 'has' : ''}">
+  <div class="cards">${list.map((g) => `<div class="card ${g.status === '待做' || g.status === '进行中' ? 'has' : ''}${draft(g) ? ' draft' : ''}">
     <div class="row"><input class="t" data-gt="${esc(g.id)}" value="${esc(g.title)}" placeholder="标题" aria-label="标题">
       <select class="st st-${esc(g.status || '')}" data-gst="${esc(g.id)}" aria-label="修改状态"><option value="">—</option>${STATUS.map((s) => `<option${g.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
       <button class="del" data-gdel="${esc(g.id)}" aria-label="删除">×</button></div>
     <textarea data-gd="${esc(g.id)}" placeholder="修改方向" aria-label="修改方向">${esc(g.dir)}</textarea>
     ${g.scope ? `<div><span class="k">影响范围</span> ${esc(g.scope)}</div>` : ''}
     ${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}
-    <div class="meta">${ago(g.at)}</div></div>`).join('') || '<p class="empty">还没有整体修改</p>'}</div>`;
+    <div class="meta">${draft(g) ? '<span class="dft">未确认</span> ' : ''}${ago(g.at)}</div></div>`).join('') || '<p class="empty">还没有整体修改</p>'}</div>`;
 }
 
 /* ---------- messages ---------- */
@@ -505,6 +512,7 @@ view.addEventListener('click', (e) => {
   if (e.target.id === 'sgo') start();
 });
 $('#lockbtn').addEventListener('click', () => lock(''));
+$('#confirm').addEventListener('click', () => { document.activeElement?.blur?.(); const n = drafts(); if (!n) return; mutate((u) => { u.submittedAt = Date.now(); }, `确认 ${n} 处修改`).then(() => toast('已交给 Claude')); });
 
 /* ---------- load ---------- */
 fetch('data.json', { cache: 'no-cache' }).then((r) => r.json()).then((d) => { base = d; if (CFG.ct && token && location.hash !== '#setup') start(); else showGate(); })
