@@ -282,7 +282,12 @@ function renderTop() {
 function rowOf(t, id) { return rows.get(t + '~' + id) || {}; }
 function items(t) {
   const list = (t === 'moves' ? base.moves : base.pokemon).map((x) => ({ ...x, r: rowOf(t, x.id) }));
-  for (const r of rows.values()) if (r.tab === t && r.isNew) list.unshift({ id: r.id, name: r.name || '', isNew: true, r, type: '', types: '' });
+  // New designs sit on top until done; finished ones (now in the real list) move to the bottom.
+  for (const r of rows.values()) {
+    if (r.tab !== t || !r.isNew) continue;
+    const x = { id: r.id, name: r.name || '', isNew: true, r, type: '', types: '' };
+    if (DONE.includes(r.status) && !draft(r)) list.push(x); else list.unshift(x);
+  }
   const q = fq.trim().toLowerCase();
   let out = list.filter((x) => {
     if (q && !(x.name + ' ' + x.id + ' ' + (x.brief || '') + ' ' + (x.r.dir || '')).toLowerCase().includes(q)) return false;
