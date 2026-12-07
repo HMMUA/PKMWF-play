@@ -142,6 +142,7 @@ tr.det td{background:var(--on);padding:10px 14px 12px}
   <nav class="tabs" id="tabs">
     <a href="#moves" data-t="moves">招式</a>
     <a href="#pokemon" data-t="pokemon">宝可梦</a>
+    <a href="#relics" data-t="relics">遗物</a>
     <a href="#global" data-t="global">整体修改</a>
     <a href="#msgs" data-t="msgs">留言</a>
   </nav>
@@ -161,7 +162,8 @@ const KIND = { projectile: '弹道', melee: '近战', special: '特殊', dash: '
 const CAT = { physical: '物理', special: '特殊', status: '变化' };
 const RAR = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说', evo: '进化' };
 const GROW = { damage: '伤害', cooldown: '冷却', healing: '回复', size: '范围', duration: '持续', speed: '弹速', count: '数量' };
-const TABS = ['moves', 'pokemon', 'global', 'msgs'];
+const TABS = ['moves', 'pokemon', 'relics', 'global', 'msgs'];
+const TABLES = ['moves', 'pokemon', 'relics'];
 
 let base = null;
 let rows = new Map(), globals = [], msgs = [], meta = null;
@@ -299,7 +301,7 @@ function renderTop() {
   $('#counts').innerHTML = ['待做', '进行中', '已完成', '讨论中'].filter((s) => c[s]).map((s) => `<span class="st-${s}">${s} ${c[s]}</span>`).join('') + (open ? `<span class="st-待做">留言 ${open}</span>` : '');
   for (const a of document.querySelectorAll('#tabs a')) {
     const t = a.dataset.t; let n = 0;
-    if (t === 'moves' || t === 'pokemon') for (const r of rows.values()) { if (r.tab === t && (r.status === '待做' || r.status === '进行中')) n++; }
+    if (TABLES.includes(t)) for (const r of rows.values()) { if (r.tab === t && (r.status === '待做' || r.status === '进行中')) n++; }
     if (t === 'global') n = globals.filter((g) => g.status === '待做' || g.status === '进行中').length;
     if (t === 'msgs') n = open;
     a.classList.toggle('on', t === tab);
@@ -310,7 +312,7 @@ function renderTop() {
 /* ---------- table views ---------- */
 function rowOf(t, id) { return rows.get(t + '~' + id) || {}; }
 function items(t) {
-  const list = (t === 'moves' ? base.moves : base.pokemon).map((x) => ({ ...x, r: rowOf(t, x.id) }));
+  const list = (t === 'moves' ? base.moves : t === 'relics' ? base.relics || [] : base.pokemon).map((x) => ({ ...x, r: rowOf(t, x.id) }));
   // New designs sit on top until done. A finished one folds into the real row it became
   // (found by name, or by the id in the note); if none is found it shows as a plain row at the bottom.
   for (const r of rows.values()) {
@@ -324,8 +326,8 @@ function items(t) {
   }
   const q = fq.trim().toLowerCase();
   let out = list.filter((x) => {
-    if (q && !(x.name + ' ' + x.id + ' ' + (x.brief || '') + ' ' + (x.r.dir || '')).toLowerCase().includes(q)) return false;
-    if (ft && !x.isNew && !(t === 'moves' ? x.type === ft : x.types.split('/').includes(ft))) return false;
+    if (q && !(x.name + ' ' + x.id + ' ' + (x.brief || x.text || '') + ' ' + (x.tag || '') + ' ' + (x.r.dir || '')).toLowerCase().includes(q)) return false;
+    if (ft && t !== 'relics' && !x.isNew && !(t === 'moves' ? x.type === ft : x.types.split('/').includes(ft))) return false;
     if (t === 'moves' && fk && !x.isNew) {
       if (fk === 'ability' ? x.kind !== 'ability' : x.cat !== fk) return false;
     }
@@ -355,7 +357,7 @@ function editCells(t, x) {
 function nameCell(t, x, extra) {
   const tc = base.types[t === 'moves' ? x.type : (x.types || '').split('/')[0]] || 'transparent';
   if (x.isNew && x.done) return `<td class="nm"><button><span>${esc(x.name)}<small>新设计</small></span></button></td>`;
-  if (x.isNew) return `<td class="nm" style="--tc:var(--gold)"><input data-newname="${esc(t + '~' + x.id)}" value="${esc(x.name)}" placeholder="新${t === 'moves' ? '招式' : '宝可梦'}名称" aria-label="名称"></td>`;
+  if (x.isNew) return `<td class="nm" style="--tc:var(--gold)"><input data-newname="${esc(t + '~' + x.id)}" value="${esc(x.name)}" placeholder="新${t === 'moves' ? '招式' : t === 'relics' ? '遗物' : '宝可梦'}名称" aria-label="名称"></td>`;
   return `<td class="nm" style="--tc:${esc(tc)}"><button data-open="${esc(x.id)}">${extra || ''}<span>${esc(x.name)}<small>${esc(x.id)}</small></span></button></td>`;
 }
 function renderMoves() {
@@ -370,7 +372,7 @@ function renderMoves() {
       <td class="fx">${esc(ab ? x.holders : x.brief)}</td>${editCells('moves', x)}</tr>`;
     if (opened.has(x.id)) {
       const dl = ab
-        ? x.stages.map((s, i) => `<dt>${i + 1} 阶</dt><dd>${esc(s)}</dd>`).join('') + `<dt>持有者</dt><dd>${esc(x.holders || '—')}${x.ownOnly ? '（其他宝可梦学不会）' : ''}</dd>`
+        ? x.stages.map((s, i) => `<dt>+${esc((x.stageLv || [])[i] ?? i)} 级</dt><dd>${esc(s)}</dd>`).join('') + '<dt>说明</dt><dd>特性等级 +0~+10，每级在相邻两档之间平均插值。</dd>' + `<dt>持有者</dt><dd>${esc(x.holders || '—')}${x.ownOnly ? '（其他宝可梦学不会）' : ''}</dd>`
         : `<dt>简述</dt><dd>${esc(x.brief)}</dd><dt>描述</dt><dd>${esc(x.desc)}</dd>`;
       tr += `<tr class="det"><td colspan="12"><dl>${dl}</dl></td></tr>`;
     }
@@ -383,31 +385,40 @@ function renderPokemon() {
   const body = list.map((x) => {
     if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('pokemon', x)}<td colspan="8" class="meta">${x.done ? '' : '新宝可梦 · 在右侧写设计方向 '}<button class="del" data-delnew="${esc('pokemon~' + x.id)}" aria-label="删除">×</button></td>${editCells('pokemon', x)}</tr>`;
     const ab = x.ability ? `${esc(base.abilityNames[x.ability] || x.ability)} <span class="meta">Lv${esc(x.abilityLv)}</span>` : '—';
-    const evo = x.evoAt ? `Lv${esc(x.evoAt)} →` : '';
+    const evo = x.evoAt ? `Lv${esc(x.evoAt)} → ${esc(x.evoTo || '')}` : '';
     const evoM = x.evoMoves ? x.evoMoves.split(' ').map(moveName).join('、') : '';
     let tr = `<tr class="${rowCls(x.r)}">${nameCell('pokemon', x, `<img src="img/${esc(x.id)}.webp" alt="" loading="lazy">`)}
       <td>${x.types.split('/').map(typeChip).join(' ')}</td><td class="num">${esc(x.hp)}</td><td class="num">${esc(x.atk)}</td><td class="num">${esc(x.spa)}</td><td class="num">${esc(x.spe)}</td><td class="num">${esc(x.weight)}</td>
       <td style="white-space:nowrap">${ab}</td><td style="white-space:nowrap">${evo}${evoM ? `<div class="meta">学会 ${esc(evoM)}</div>` : ''}</td>${editCells('pokemon', x)}</tr>`;
     if (opened.has(x.id)) {
       const m = base.moves.find((mm) => mm.id === 'ability_' + x.ability);
-      const dl = (m ? m.stages.map((s, i) => `<dt>${esc(m.name)} ${i + 1} 阶</dt><dd${i === x.abilityLv ? ' style="color:var(--gold)"' : ''}>${esc(s)}</dd>`).join('') : '') + `<dt>第几形态</dt><dd>${esc(x.stage)}</dd>`;
+      const dl = (m ? m.stages.map((s, i) => `<dt>${esc(m.name)} +${esc((m.stageLv || [])[i] ?? i)}</dt><dd${((m.stageLv || [])[i] ?? i) === x.abilityLv ? ' style="color:var(--gold)"' : ''}>${esc(s)}</dd>`).join('') : '') + `<dt>第几形态</dt><dd>${esc(x.stage)}</dd>`;
       tr += `<tr class="det"><td colspan="12"><dl>${dl}</dl></td></tr>`;
     }
     return tr;
   }).join('');
   return { head: `<tr>${th('名称', 'name')}${th('属性', 'types')}${th('生命', 'hp')}${th('物攻', 'atk')}${th('特攻', 'spa')}${th('速度', 'spe')}${th('体重', 'weight')}${th('特性')}${th('进化')}${th('修改方向')}${th('状态', 'status')}${th('Claude 说明')}</tr>`, body, n: list.length };
 }
+function renderRelics() {
+  const list = items('relics');
+  const body = list.map((x) => {
+    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('relics', x)}<td colspan="2" class="meta">${x.done ? '' : '新遗物 · 在右侧写设计方向 '}<button class="del" data-delnew="${esc('relics~' + x.id)}" aria-label="删除">×</button></td>${editCells('relics', x)}</tr>`;
+    return `<tr class="${rowCls(x.r)}">${nameCell('relics', x, `<img src="img/items/${esc(x.icon)}.png" alt="" loading="lazy" style="image-rendering:pixelated">`)}
+      <td style="white-space:nowrap"><span class="tag" style="color:var(--gold);border-color:var(--gold)">${esc(x.tag)}</span></td><td class="fx">${esc(x.text)}</td>${editCells('relics', x)}</tr>`;
+  }).join('');
+  return { head: `<tr>${th('名称', 'name')}${th('流派', 'tag')}${th('效果')}${th('修改方向')}${th('状态', 'status')}${th('Claude 说明')}</tr>`, body, n: list.length };
+}
 function renderTable() {
-  const isM = tab === 'moves';
+  const isM = tab === 'moves', isR = tab === 'relics';
   const typeOpts = Object.keys(base.types).filter((t) => isM || t !== '无').map((t) => `<option${ft === t ? ' selected' : ''}>${t}</option>`).join('');
   const kindSel = isM ? `<select id="fk" aria-label="类别"><option value="">全部类别</option>${[['physical', '物理'], ['special', '特殊'], ['status', '变化'], ['ability', '特性']].map(([v, l]) => `<option value="${v}"${fk === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
-  const { head, body, n } = isM ? renderMoves() : renderPokemon();
+  const { head, body, n } = isM ? renderMoves() : isR ? renderRelics() : renderPokemon();
   $('#view').innerHTML = `<div class="tool">
     <input id="fq" type="search" placeholder="搜索名称、效果、方向" value="${esc(fq)}" aria-label="搜索">
-    <select id="ft" aria-label="属性"><option value="">全部属性</option>${typeOpts}</select>${kindSel}
+    ${isR ? '' : `<select id="ft" aria-label="属性"><option value="">全部属性</option>${typeOpts}</select>`}${kindSel}
     <select id="fs" aria-label="状态"><option value="">全部状态</option>${['有方向', ...STATUS].map((s) => `<option${fs === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
     <span class="n">${n} 项</span><span style="flex:1"></span>
-    <button class="btn" id="addrow">＋ 新${isM ? '招式' : '宝可梦'}</button></div>
+    <button class="btn" id="addrow">＋ 新${isM ? '招式' : isR ? '遗物' : '宝可梦'}</button></div>
     <div class="scroll"><table><thead>${head}</thead><tbody>${body || '<tr><td colspan="12" class="empty">没有符合条件的项</td></tr>'}</tbody></table></div>`;
 }
 
@@ -440,7 +451,7 @@ function render() {
   if (a && a.matches('textarea, input:not([type=search])') && a.closest('#view')) { deferred = true; renderTop(); return; }
   deferred = false;
   const y = window.scrollY, sx = document.querySelector('.scroll')?.scrollLeft || 0;
-  if (tab === 'moves' || tab === 'pokemon') renderTable(); else if (tab === 'global') renderGlobal(); else renderMsgs();
+  if (TABLES.includes(tab)) renderTable(); else if (tab === 'global') renderGlobal(); else renderMsgs();
   const s = document.querySelector('.scroll'); if (s) s.scrollLeft = sx;
   window.scrollTo(0, y);
   renderTop();
