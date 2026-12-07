@@ -98,6 +98,19 @@ tr.det td{background:var(--on);padding:10px 14px 12px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}
 @media(max-width:600px){h1{font-size:17px}.counts{margin-left:0}.tool input{max-width:none}.compose{flex-direction:column;align-items:stretch}}
+.refbtn[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
+#ref{max-height:72vh;overflow:auto;padding:10px 0 12px;border-top:1px solid var(--line);margin-top:10px}
+#ref[hidden]{display:none}
+#ref h3{font-size:14px;margin:6px 0;color:var(--mute);font-weight:600}
+.shots{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;align-items:flex-start}
+.shot{position:relative;flex:none;width:min(320px,78vw)}
+.shot img{display:block;width:100%;border-radius:6px}
+.shot svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.shot.full{width:min(180px,45vw)}
+.scales{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.scales svg{width:min(320px,78vw);height:auto;border-radius:6px;background:#142e36;flex:none}
+.refnote{font-size:13px;color:var(--mute);margin:4px 0 0}
+.gridtoggle{font-size:13px;color:var(--mute);display:inline-flex;gap:6px;align-items:center;margin-left:8px}
 </style>
 </head>
 <body>
@@ -108,8 +121,24 @@ tr.det td{background:var(--on);padding:10px 14px 12px}
     <span class="pill usage" id="usage" hidden></span>
     <div class="counts" id="counts"></div>
     <button class="btn pri" id="confirm" hidden>确认修改</button>
+    <button class="btn refbtn" id="refbtn" aria-expanded="false" aria-controls="ref">参考</button>
     <button class="lock" id="lockbtn" title="锁定" aria-label="锁定">锁定</button>
   </div>
+  <section id="ref" hidden>
+    <h3>实机截图（场地 640×640，截图里 1 像素 = 1 单位）<label class="gridtoggle"><input type="checkbox" id="refgrid" checked>叠加 100 格</label></h3>
+    <div class="shots">
+      <div class="shot"><img src="ref/a1.webp" alt="实机：大字爆炎" loading="lazy"></div>
+      <div class="shot"><img src="ref/a2.webp" alt="实机：喷射火焰" loading="lazy"></div>
+      <div class="shot"><img src="ref/a3.webp" alt="实机：十万伏特" loading="lazy"></div>
+      <div class="shot full"><img src="ref/full.webp" alt="实机全屏" loading="lazy"></div>
+    </div>
+    <h3>比例尺（和上面截图同一比例）</h3>
+    <div class="scales">
+      <svg id="refsize" viewBox="0 0 640 640" role="img" aria-label="大小比例尺"></svg>
+      <svg id="refspeed" viewBox="0 0 640 640" role="img" aria-label="速度比例尺"></svg>
+    </div>
+    <p class="refnote">宝可梦半径 23~30（越重越大）· 招式射程 68~900，中位 300 · 爆炸半径 25~115，中位 68 · 行走约 100~140/秒</p>
+  </section>
   <nav class="tabs" id="tabs">
     <a href="#moves" data-t="moves">招式</a>
     <a href="#pokemon" data-t="pokemon">宝可梦</a>
@@ -552,6 +581,83 @@ $('#confirm').addEventListener('click', () => { document.activeElement?.blur?.()
 fetch('data.json', { cache: 'no-cache' }).then((r) => r.json()).then((d) => { base = d; if (CFG.ct && token && location.hash !== '#setup') start(); else showGate(); })
   .catch(() => { $('#view').innerHTML = '<p class="empty">数据载入失败，请刷新</p>'; });
 }
+</script>
+<script>
+// 参考栏: real screenshots + size / speed rulers drawn in arena units.
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (parent, tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; parent.appendChild(n); return n; };
+  const grid = (svg, labels) => {
+    for (let v = 100; v < 640; v += 100) {
+      el(svg, 'line', { x1: v, y1: 0, x2: v, y2: 640, stroke: '#7fd3c8', 'stroke-opacity': 0.35, 'stroke-width': 1.5 });
+      el(svg, 'line', { x1: 0, y1: v, x2: 640, y2: v, stroke: '#7fd3c8', 'stroke-opacity': 0.35, 'stroke-width': 1.5 });
+      if (labels) el(svg, 'text', { x: v + 3, y: 16, fill: '#9fe8dc', 'font-size': 14 }, v);
+    }
+  };
+  // Grid over the arena shots.
+  const overlays = [];
+  document.querySelectorAll('.shot:not(.full)').forEach((shot) => {
+    const svg = el(shot, 'svg', { viewBox: '0 0 640 640' });
+    grid(svg, true);
+    overlays.push(svg);
+  });
+  document.getElementById('refgrid').addEventListener('change', (e) => overlays.forEach((o) => (o.style.display = e.target.checked ? '' : 'none')));
+
+  // Sizes: bodies, area radii, a distance ruler.
+  const size = document.getElementById('refsize');
+  grid(size, false);
+  const label = (x, y, t, anchor = 'middle') => el(size, 'text', { x, y, fill: '#e8fff4', 'font-size': 15, 'text-anchor': anchor }, t);
+  [[23, '最小 23'], [27, '中等 27'], [30, '最大 30']].forEach(([r, t], i) => {
+    const x = 70 + i * 95;
+    el(size, 'circle', { cx: x, cy: 70, r, fill: '#e2a640', 'fill-opacity': 0.35, stroke: '#ffd27a', 'stroke-width': 2 });
+    label(x, 125, t);
+  });
+  label(350, 75, '宝可梦身体半径', 'start');
+  const c = { x: 230, y: 380 };
+  [[25, '#ff9b5a'], [40, '#ffb35a'], [60, '#f8d030'], [90, '#9ce06a'], [150, '#5ac8f0'], [200, '#b58cff']].forEach(([r, col]) => {
+    el(size, 'circle', { cx: c.x, cy: c.y, r, fill: 'none', stroke: col, 'stroke-width': 2.5 });
+    el(size, 'text', { x: c.x + r * 0.71 + 3, y: c.y - r * 0.71 - 3, fill: col, 'font-size': 14 }, r);
+  });
+  el(size, 'circle', { cx: c.x, cy: c.y, r: 27, fill: '#e2a640', 'fill-opacity': 0.35 });
+  label(450, 300, '范围半径', 'start');
+  label(450, 322, '25 · 40 · 60', 'start');
+  label(450, 344, '90 · 150 · 200', 'start');
+  const y = 615;
+  el(size, 'line', { x1: 20, y1: y, x2: 620, y2: y, stroke: '#e8fff4', 'stroke-width': 2 });
+  for (let d = 0; d <= 600; d += 50) {
+    el(size, 'line', { x1: 20 + d, y1: y - (d % 100 ? 6 : 12), x2: 20 + d, y2: y, stroke: '#e8fff4', 'stroke-width': 2 });
+    if (d % 100 === 0) el(size, 'text', { x: 20 + d, y: y - 16, fill: '#e8fff4', 'font-size': 14, 'text-anchor': 'middle' }, d);
+  }
+
+  // Speeds: dots crossing 600 units at their real speed (units per second).
+  const speed = document.getElementById('refspeed');
+  grid(speed, false);
+  const rows = [[120, '行走'], [220, '暗影球'], [335, '普通弹道'], [490, '水枪'], [760, '冲刺'], [1100, '最快弹道']];
+  const dots = rows.map(([v, t], i) => {
+    const ry = 60 + i * 100;
+    el(speed, 'line', { x1: 20, y1: ry, x2: 620, y2: ry, stroke: '#7fd3c8', 'stroke-opacity': 0.5, 'stroke-dasharray': '4 6' });
+    el(speed, 'text', { x: 20, y: ry - 16, fill: '#e8fff4', 'font-size': 16 }, `${t}  ${v}/秒`);
+    return { v, dot: el(speed, 'circle', { cx: 20, cy: ry, r: 9, fill: '#ffd27a' }) };
+  });
+  let running = false, t0 = 0;
+  const tick = (now) => {
+    if (!running) return;
+    const t = (now - t0) / 1000;
+    for (const d of dots) {
+      const span = 600 / d.v + 0.4; // short pause at the end of each crossing
+      d.dot.setAttribute('cx', 20 + Math.min(600, ((t % span) * d.v)));
+    }
+    requestAnimationFrame(tick);
+  };
+  const btn = document.getElementById('refbtn'), panel = document.getElementById('ref');
+  btn.addEventListener('click', () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    running = open && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (running) { t0 = performance.now(); requestAnimationFrame(tick); }
+  });
+})();
 </script>
 </body>
 </html>
