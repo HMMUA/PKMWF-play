@@ -282,11 +282,16 @@ function renderTop() {
 function rowOf(t, id) { return rows.get(t + '~' + id) || {}; }
 function items(t) {
   const list = (t === 'moves' ? base.moves : base.pokemon).map((x) => ({ ...x, r: rowOf(t, x.id) }));
-  // New designs sit on top until done; finished ones (now in the real list) move to the bottom.
+  // New designs sit on top until done. A finished one folds into the real row it became
+  // (found by name, or by the id in the note); if none is found it shows as a plain row at the bottom.
   for (const r of rows.values()) {
     if (r.tab !== t || !r.isNew) continue;
     const x = { id: r.id, name: r.name || '', isNew: true, r, type: '', types: '' };
-    if (DONE.includes(r.status) && !draft(r)) list.push(x); else list.unshift(x);
+    if (!DONE.includes(r.status) || draft(r)) { list.unshift(x); continue; }
+    const ids = (r.note || '').match(/[a-z][a-z0-9_]+/g) || [];
+    const real = list.find((y) => !y.isNew && !y.r.dir && (y.name === r.name || ids.includes(y.id)));
+    if (real) real.r = { ...r, folded: true };
+    else { x.done = true; list.push(x); }
   }
   const q = fq.trim().toLowerCase();
   let out = list.filter((x) => {
@@ -320,13 +325,14 @@ function editCells(t, x) {
 }
 function nameCell(t, x, extra) {
   const tc = base.types[t === 'moves' ? x.type : (x.types || '').split('/')[0]] || 'transparent';
+  if (x.isNew && x.done) return `<td class="nm"><button><span>${esc(x.name)}<small>新设计</small></span></button></td>`;
   if (x.isNew) return `<td class="nm" style="--tc:var(--gold)"><input data-newname="${esc(t + '~' + x.id)}" value="${esc(x.name)}" placeholder="新${t === 'moves' ? '招式' : '宝可梦'}名称" aria-label="名称"></td>`;
   return `<td class="nm" style="--tc:${esc(tc)}"><button data-open="${esc(x.id)}">${extra || ''}<span>${esc(x.name)}<small>${esc(x.id)}</small></span></button></td>`;
 }
 function renderMoves() {
   const list = items('moves');
   const body = list.map((x) => {
-    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('moves', x)}<td colspan="8" class="meta">新招式 · 在右侧写设计方向 <button class="del" data-delnew="${esc('moves~' + x.id)}" aria-label="删除">×</button></td>${editCells('moves', x)}</tr>`;
+    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('moves', x)}<td colspan="8" class="meta">${x.done ? '' : '新招式 · 在右侧写设计方向 '}<button class="del" data-delnew="${esc('moves~' + x.id)}" aria-label="删除">×</button></td>${editCells('moves', x)}</tr>`;
     const ab = x.kind === 'ability';
     const kind = ab ? '<span class="tag" style="color:var(--gold);border-color:var(--gold)">特性</span>' : `${esc(KIND[x.kind] || x.kind)}<span class="meta"> · ${esc(CAT[x.cat] || '')}</span>`;
     let tr = `<tr class="${rowCls(x.r)}">${nameCell('moves', x)}<td>${typeChip(x.type)}</td><td style="white-space:nowrap">${kind}</td>
@@ -346,7 +352,7 @@ function renderMoves() {
 function renderPokemon() {
   const list = items('pokemon');
   const body = list.map((x) => {
-    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('pokemon', x)}<td colspan="8" class="meta">新宝可梦 · 在右侧写设计方向 <button class="del" data-delnew="${esc('pokemon~' + x.id)}" aria-label="删除">×</button></td>${editCells('pokemon', x)}</tr>`;
+    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('pokemon', x)}<td colspan="8" class="meta">${x.done ? '' : '新宝可梦 · 在右侧写设计方向 '}<button class="del" data-delnew="${esc('pokemon~' + x.id)}" aria-label="删除">×</button></td>${editCells('pokemon', x)}</tr>`;
     const ab = x.ability ? `${esc(base.abilityNames[x.ability] || x.ability)} <span class="meta">Lv${esc(x.abilityLv)}</span>` : '—';
     const evo = x.evoAt ? `Lv${esc(x.evoAt)} →` : '';
     const evoM = x.evoMoves ? x.evoMoves.split(' ').map(moveName).join('、') : '';
