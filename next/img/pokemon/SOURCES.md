@@ -25,3 +25,7 @@
 2026-12-03 补全进化链追加 12 张普通形态立绘：pidgey、bayleef、piloswine、machoke、haunter、kadabra、kirlia、boldore、pupitar、dusclops、magneton、lairon。从 PokeAPI/sprites 的 `sprites/pokemon/other/official-artwork/{全国图鉴编号}.png` 获取，均为 475×475 透明 PNG；攻击、特攻、速度、体重由 PokéAPI 核对，HP 按同一进化链前后形态插值。
 
 2026-12-06 为没有宝可梦的特性追加 26 张立绘：grookey、thwackey、rillaboom、pincurchin、smoliv、dolliv、pawmi、pawmo、pawmot、popplio、brionne、primarina、fletchling、fletchinder、talonflame、starly、staravia、staraptor、bronzor、bronzong、rolycoly、carkol、coalossal、oddish、gloom、vileplume。来源同上（PokeAPI/sprites official-artwork，475×475 透明 PNG）；HP 按耐久（HP+防御+特防）换算。
+
+2026-12-07 每个属性补到至少三条进化链、加入分支进化，追加 17 张立绘：munchlax、snorunt、glalie、froslass、riolu、skorupi、vibrava、beldum、metang、shuppet、banette、poochyena、mightyena、flabebe、floette、florges、bellossom。来源同上（PokeAPI/sprites official-artwork）；名称、属性、攻击、特攻、速度、体重由 PokéAPI 核对，HP 按耐久（HP+防御+特防）换算，并按同一进化链前后形态微调。
+
+遗物图标（`public/img/items/`）：22 张道具图标取自 PokeAPI/sprites 的 `sprites/items/{道具英文名}.png`（多为 30×30 像素图，游戏内按最近邻放大）。
