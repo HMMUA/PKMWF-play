@@ -169,7 +169,7 @@ let base = null;
 let rows = new Map(), globals = [], msgs = [], meta = null;
 let tab = 'moves', fq = '', ft = '', fk = '', fs = '', sortK = '', sortD = 1;
 const opened = new Set();
-let deferred = false;
+let deferred = false, composing = false;
 try { const s = JSON.parse(localStorage.getItem('pkmwf-sheet') || '{}'); ft = s.ft || ''; fk = s.fk || ''; fs = s.fs || ''; } catch {}
 const remember = () => { try { localStorage.setItem('pkmwf-sheet', JSON.stringify({ ft, fk, fs })); } catch {} };
 
@@ -448,7 +448,7 @@ function renderMsgs() {
 function render() {
   if (!base || locked) return;
   const a = document.activeElement;
-  if (a && a.matches('textarea, input:not([type=search])') && a.closest('#view')) { deferred = true; renderTop(); return; }
+  if (a && (a.matches('textarea, input:not([type=search])') || composing) && a.closest('#view')) { deferred = true; renderTop(); return; }
   deferred = false;
   const y = window.scrollY, sx = document.querySelector('.scroll')?.scrollLeft || 0;
   if (TABLES.includes(tab)) renderTable(); else if (tab === 'global') renderGlobal(); else renderMsgs();
@@ -460,8 +460,12 @@ function flush() { if (deferred) setTimeout(render, 0); }
 
 /* ---------- events ---------- */
 const view = $('#view');
+// Chinese IME: don't rebuild the search box mid-composition (that kills the IME); filter when the word is committed.
+function searchInput(t) { fq = t.value; const pos = t.selectionStart; renderTable(); const i = $('#fq'); i.focus(); i.setSelectionRange(pos, pos); }
+view.addEventListener('compositionstart', (e) => { if (e.target.id === 'fq') composing = true; });
+view.addEventListener('compositionend', (e) => { if (e.target.id === 'fq') { composing = false; searchInput(e.target); flush(); } });
 view.addEventListener('input', (e) => {
-  if (e.target.id === 'fq') { fq = e.target.value; const pos = e.target.selectionStart; renderTable(); const i = $('#fq'); i.focus(); i.setSelectionRange(pos, pos); }
+  if (e.target.id === 'fq' && !composing && !e.isComposing) searchInput(e.target);
 });
 view.addEventListener('change', (e) => {
   const t = e.target;
