@@ -29,3 +29,5 @@
 2026-12-07 每个属性补到至少三条进化链、加入分支进化，追加 17 张立绘：munchlax、snorunt、glalie、froslass、riolu、skorupi、vibrava、beldum、metang、shuppet、banette、poochyena、mightyena、flabebe、floette、florges、bellossom。来源同上（PokeAPI/sprites official-artwork）；名称、属性、攻击、特攻、速度、体重由 PokéAPI 核对，HP 按耐久（HP+防御+特防）换算，并按同一进化链前后形态微调。
 
 遗物图标（`public/img/items/`）：50 张道具图标取自 PokeAPI/sprites 的 `sprites/items/{道具英文名}.png`（多为 30×30 像素图，游戏内按最近邻放大）。
+
+2026-12-09 为没有宝可梦的新特性配家族并平衡各属性数量，追加 38 张立绘：kecleon、oricorio（舞步风格）、gossifleur、eldegoss、tadbulb、bellibolt、buizel、floatzel、snover、abomasnow、timburr、gurdurr、conkeldurr、nidoran_m、nidorino、nidoking、drilbur、excadrill、natu、xatu、venonat、venomoth、tyrunt、tyrantrum、minior（流星形态）、litwick、lampent、chandelure、pawniard、bisharp、kingambit、magearna、togepi、togetic、togekiss、jangmoo、hakamoo、kommoo。来源同上（PokeAPI/sprites official-artwork，475×475 透明 PNG）；名称、属性、攻击、特攻、速度、体重由 PokéAPI 核对，HP 按耐久（HP+防御+特防）换算。
