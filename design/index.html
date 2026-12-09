@@ -143,6 +143,7 @@ tr.det td{background:var(--on);padding:10px 14px 12px}
     <a href="#moves" data-t="moves">招式</a>
     <a href="#pokemon" data-t="pokemon">宝可梦</a>
     <a href="#relics" data-t="relics">遗物</a>
+    <a href="#events" data-t="events">事件</a>
     <a href="#global" data-t="global">整体修改</a>
     <a href="#msgs" data-t="msgs">留言</a>
   </nav>
@@ -162,8 +163,9 @@ const KIND = { projectile: '弹道', melee: '近战', special: '特殊', dash: '
 const CAT = { physical: '物理', special: '特殊', status: '变化' };
 const RAR = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说', evo: '进化' };
 const GROW = { damage: '伤害', cooldown: '冷却', healing: '回复', size: '范围', duration: '持续', speed: '弹速', count: '数量' };
-const TABS = ['moves', 'pokemon', 'relics', 'global', 'msgs'];
-const TABLES = ['moves', 'pokemon', 'relics'];
+const TABS = ['moves', 'pokemon', 'relics', 'events', 'global', 'msgs'];
+const TABLES = ['moves', 'pokemon', 'relics', 'events'];
+const NOUN = { moves: '招式', pokemon: '宝可梦', relics: '遗物', events: '事件' };
 
 let base = null;
 let rows = new Map(), globals = [], msgs = [], meta = null;
@@ -312,7 +314,7 @@ function renderTop() {
 /* ---------- table views ---------- */
 function rowOf(t, id) { return rows.get(t + '~' + id) || {}; }
 function items(t) {
-  const list = (t === 'moves' ? base.moves : t === 'relics' ? base.relics || [] : base.pokemon).map((x) => ({ ...x, r: rowOf(t, x.id) }));
+  const list = (t === 'moves' ? base.moves : t === 'relics' ? base.relics || [] : t === 'events' ? base.events || [] : base.pokemon).map((x) => ({ ...x, r: rowOf(t, x.id) }));
   // New designs sit on top until done. A finished one folds into the real row it became
   // (found by name, or by the id in the note); if none is found it shows as a plain row at the bottom.
   for (const r of rows.values()) {
@@ -326,8 +328,8 @@ function items(t) {
   }
   const q = fq.trim().toLowerCase();
   let out = list.filter((x) => {
-    if (q && !(x.name + ' ' + x.id + ' ' + (x.brief || x.text || '') + ' ' + (x.tag || '') + ' ' + (x.r.dir || '')).toLowerCase().includes(q)) return false;
-    if (ft && t !== 'relics' && !x.isNew && !(t === 'moves' ? x.type === ft : x.types.split('/').includes(ft))) return false;
+    if (q && !(x.name + ' ' + x.id + ' ' + (x.brief || x.text || x.desc || '') + ' ' + (x.tag || '') + ' ' + (x.options || []).map((o) => o.text + ' ' + o.result).join(' ') + ' ' + (x.r.dir || '')).toLowerCase().includes(q)) return false;
+    if (ft && t !== 'relics' && t !== 'events' && !x.isNew && !(t === 'moves' ? x.type === ft : x.types.split('/').includes(ft))) return false;
     if (t === 'moves' && fk && !x.isNew) {
       if (fk === 'ability' ? x.kind !== 'ability' : x.cat !== fk) return false;
     }
@@ -357,7 +359,7 @@ function editCells(t, x) {
 function nameCell(t, x, extra) {
   const tc = base.types[t === 'moves' ? x.type : (x.types || '').split('/')[0]] || 'transparent';
   if (x.isNew && x.done) return `<td class="nm"><button><span>${esc(x.name)}<small>新设计</small></span></button></td>`;
-  if (x.isNew) return `<td class="nm" style="--tc:var(--gold)"><input data-newname="${esc(t + '~' + x.id)}" value="${esc(x.name)}" placeholder="新${t === 'moves' ? '招式' : t === 'relics' ? '遗物' : '宝可梦'}名称" aria-label="名称"></td>`;
+  if (x.isNew) return `<td class="nm" style="--tc:var(--gold)"><input data-newname="${esc(t + '~' + x.id)}" value="${esc(x.name)}" placeholder="新${NOUN[t]}名称" aria-label="名称"></td>`;
   return `<td class="nm" style="--tc:${esc(tc)}"><button data-open="${esc(x.id)}">${extra || ''}<span>${esc(x.name)}<small>${esc(x.id)}</small></span></button></td>`;
 }
 function renderMoves() {
@@ -408,17 +410,26 @@ function renderRelics() {
   }).join('');
   return { head: `<tr>${th('名称', 'name')}${th('流派', 'tag')}${th('效果')}${th('修改方向')}${th('状态', 'status')}${th('Claude 说明')}</tr>`, body, n: list.length };
 }
+function renderEvents() {
+  const list = items('events');
+  const body = list.map((x) => {
+    if (x.isNew) return `<tr class="${rowCls(x.r)}">${nameCell('events', x)}<td colspan="2" class="meta">${x.done ? '' : '新事件 · 在右侧写设计方向（描述、有哪些选项、各自结果） '}<button class="del" data-delnew="${esc('events~' + x.id)}" aria-label="删除">×</button></td>${editCells('events', x)}</tr>`;
+    const opts = (x.options || []).map((o) => `<div><b>${esc(o.text)}</b> → ${esc(o.result)}</div>`).join('');
+    return `<tr class="${rowCls(x.r)}">${nameCell('events', x)}<td class="fx">${esc(x.desc)}${x.tag ? ` <span class="tag" style="color:var(--gold);border-color:var(--gold)">${esc(x.tag)}</span>` : ''}</td><td class="fx">${opts}</td>${editCells('events', x)}</tr>`;
+  }).join('');
+  return { head: `<tr>${th('名称', 'name')}${th('描述')}${th('选项与结果')}${th('修改方向')}${th('状态', 'status')}${th('Claude 说明')}</tr>`, body, n: list.length };
+}
 function renderTable() {
-  const isM = tab === 'moves', isR = tab === 'relics';
+  const isM = tab === 'moves', isR = tab === 'relics' || tab === 'events';
   const typeOpts = Object.keys(base.types).filter((t) => isM || t !== '无').map((t) => `<option${ft === t ? ' selected' : ''}>${t}</option>`).join('');
   const kindSel = isM ? `<select id="fk" aria-label="类别"><option value="">全部类别</option>${[['physical', '物理'], ['special', '特殊'], ['status', '变化'], ['ability', '特性']].map(([v, l]) => `<option value="${v}"${fk === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '';
-  const { head, body, n } = isM ? renderMoves() : isR ? renderRelics() : renderPokemon();
+  const { head, body, n } = isM ? renderMoves() : tab === 'relics' ? renderRelics() : tab === 'events' ? renderEvents() : renderPokemon();
   $('#view').innerHTML = `<div class="tool">
     <input id="fq" type="search" placeholder="搜索名称、效果、方向" value="${esc(fq)}" aria-label="搜索">
     ${isR ? '' : `<select id="ft" aria-label="属性"><option value="">全部属性</option>${typeOpts}</select>`}${kindSel}
     <select id="fs" aria-label="状态"><option value="">全部状态</option>${['有方向', ...STATUS].map((s) => `<option${fs === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
     <span class="n">${n} 项</span><span style="flex:1"></span>
-    <button class="btn" id="addrow">＋ 新${isM ? '招式' : isR ? '遗物' : '宝可梦'}</button></div>
+    <button class="btn" id="addrow">＋ 新${NOUN[tab]}</button></div>
     <div class="scroll"><table><thead>${head}</thead><tbody>${body || '<tr><td colspan="12" class="empty">没有符合条件的项</td></tr>'}</tbody></table></div>`;
 }
 
